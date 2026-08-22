@@ -1,0 +1,10 @@
+target/
+frontend/node_modules/
+frontend/src/auto-imports.d.ts
+frontend/src/components.d.ts
+*.iml
+.idea/
+.staging/
+.agents/
+.zcode/
+dependency-reduced-pom.xml
