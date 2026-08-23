@@ -150,6 +150,11 @@ public class GameDbManager {
         return ctx.templates.computeIfAbsent(db, k -> buildTemplate(ctx, db));
     }
 
+    /** 任意库名模板（dnf_gm_tool / frida / taiwan_cain_auction_gold 等，ADR-0009/0010） */
+    public JdbcTemplate database(DbConnection conn, String db) {
+        return of(conn, db);
+    }
+
     /** 取（或按签名失效重建）来源上下文 */
     private SourceContext obtainContext(DbConnection conn) {
         String key = conn.sourceKey();

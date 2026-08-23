@@ -111,6 +111,11 @@
         <el-table-column prop="play_1_trigger" label="当前 trigger" />
       </el-table>
       <div class="tip">勾选后重置：所选任务线的全部 play_N_trigger 置 0，角色可重新接取任务</div>
+      <div class="quest-grant">
+        <el-input v-model="questIndex" placeholder="任务 Index" class="quest-input" />
+        <el-button size="small" type="primary" @click="onGrantQuestItems">道具补偿发邮件</el-button>
+        <span class="tip-inline">按 quests 字典把该任务所需道具自动发给角色（需先导入 PVF 字典）</span>
+      </div>
       <template #footer>
         <el-button @click="tasksVisible = false">关闭</el-button>
         <el-button type="primary" @click="onResetTasks">重置所选</el-button>
@@ -165,7 +170,7 @@
 import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  boostRole, changeJob, clearRole, getRolesByUid, getRoleTasks, grantRoleResource,
+  boostRole, changeJob, clearRole, getRolesByUid, getRoleTasks, grantQuestItems, grantRoleResource,
   resetRoleTasks, searchRoles, setRoleDeleteFlag, updatePvp, updateQp, type RoleVO
 } from '@/api'
 import { useConnectionStore } from '@/stores/connection'
@@ -196,6 +201,21 @@ const tasksVisible = ref(false)
 const tasksCharacNo = ref(0)
 const tasks = ref<{ play_1: number; play_1_trigger: number }[]>([])
 const selectedTasks = ref<any[]>([])
+const questIndex = ref<number | undefined>(undefined)
+
+async function onGrantQuestItems() {
+  if (!source.value || !tasksCharacNo.value) return
+  if (!questIndex.value || questIndex.value <= 0) {
+    ElMessage.warning('请输入任务 Index（见字典管理 → 任务搜索）')
+    return
+  }
+  try {
+    const items = await grantQuestItems(source.value, tasksCharacNo.value, questIndex.value)
+    ElMessage.success(`已发送 ${items.length} 封补偿邮件（${items.map((i: any) => i.itemId + 'x' + i.count).join(', ')}）`)
+  } catch (e: any) {
+    ElMessage.error(e.message || '发送失败')
+  }
+}
 
 async function load() {
   if (!source.value) {
@@ -436,5 +456,8 @@ async function onClear(row: RoleVO, target: string) {
 .pager { margin-top: 12px; display: flex; justify-content: flex-end; }
 .gm-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .tip { margin-top: 8px; color: var(--el-text-color-secondary); font-size: 12px; }
+.quest-grant { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.quest-input { width: 120px; }
+.tip-inline { color: var(--el-text-color-secondary); font-size: 12px; }
 .boost-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 </style>

@@ -9,7 +9,21 @@ export interface ApiResponse<T> {
   timestamp: number
 }
 
-const API_BASE = '/api/plugin/dnf_tw'
+export const API_BASE = '/api/plugin/dnf_tw'
+
+export function authHeaders(): Record<string, string> {
+  const token = getAuthToken()
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) headers['Authorization'] = `Bearer ${token}`
+  return headers
+}
+
+export async function parseResult<T>(response: Response): Promise<T> {
+  if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
+  const result: ApiResponse<T> = await response.json()
+  if (result.code !== 200) throw new Error(result.message || 'Request failed')
+  return result.data
+}
 
 function getAuthToken(): string | null {
   try {

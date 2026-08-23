@@ -53,6 +53,18 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '活动管理', icon: 'Calendar' }
   },
   {
+    path: '/auction',
+    name: 'Auction',
+    component: () => import('@/pages/Auction.vue'),
+    meta: { title: '拍卖行', icon: 'ShoppingCart' }
+  },
+  {
+    path: '/pvf',
+    name: 'Pvf',
+    component: () => import('@/pages/Pvf.vue'),
+    meta: { title: '字典管理', icon: 'Collection' }
+  },
+  {
     path: '/logs',
     name: 'Logs',
     component: () => import('@/pages/Logs.vue'),

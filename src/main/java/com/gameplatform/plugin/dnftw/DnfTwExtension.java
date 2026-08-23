@@ -94,7 +94,13 @@ public class DnfTwExtension implements GameEnhancementExtension {
                         .title("活动管理").path("/activities").icon("Calendar").order(7)
                         .requireInstance(Boolean.FALSE).build(),
                 PluginMenuDeclaration.builder()
-                        .title("日志查询").path("/logs").icon("Document").order(8)
+                        .title("拍卖行").path("/auction").icon("ShoppingCart").order(8)
+                        .requireInstance(Boolean.FALSE).build(),
+                PluginMenuDeclaration.builder()
+                        .title("字典管理").path("/pvf").icon("Collection").order(9)
+                        .requireInstance(Boolean.FALSE).build(),
+                PluginMenuDeclaration.builder()
+                        .title("日志查询").path("/logs").icon("Document").order(10)
                         .requireInstance(Boolean.FALSE).build()
         );
     }

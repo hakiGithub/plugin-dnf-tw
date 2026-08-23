@@ -28,6 +28,7 @@ import java.util.Map;
 public class RoleController {
 
     private final RoleService roleService;
+    private final com.gameplatform.plugin.dnftw.service.QuestItemService questItemService;
     private final DbConnectionResolver connectionResolver;
 
     /** 按角色名模糊搜索（跨账号，分页）。路径与 /roles/{characNo} 不冲突（无尾段） */
@@ -92,6 +93,18 @@ public class RoleController {
                                                    @PathVariable int characNo) {
         DbConnection conn = connectionResolver.resolve(instanceId, profileId);
         return Result.success(roleService.getTasks(conn, characNo));
+    }
+
+    /** 道具型任务补偿：按 quests 字典自动把所需道具以 GM 邮件发给角色 */
+    @PostMapping({"/instances/{instanceId}/roles/{characNo}/quests/{questIndex}/grant_items",
+            "/profiles/{profileId}/roles/{characNo}/quests/{questIndex}/grant_items"})
+    public Result<?> grantQuestItems(@PathVariable(required = false) Long instanceId,
+                                     @PathVariable(required = false) String profileId,
+                                     @PathVariable int characNo, @PathVariable int questIndex,
+                                     HttpServletRequest request) {
+        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
+        return Result.success(questItemService.grantItems(conn, characNo, questIndex,
+                operator(request), request));
     }
 
     @PutMapping({"/instances/{instanceId}/roles/{characNo}/tasks",

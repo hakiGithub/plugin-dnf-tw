@@ -5,7 +5,7 @@
  * source 由 Pinia store（stores/connection.ts）维护，页面从 store 取出传入。
  * 连接管理与日志端点不带源段（/connections、/logs）。
  */
-import { get, post, put, del } from './request'
+import { API_BASE, authHeaders, get, parseResult, post, put, del } from './request'
 
 export interface Paged<T> {
   records: T[]
@@ -360,3 +360,107 @@ export const disableBubblePlan = (id: string) => post<void>(`/schedule/bubble/${
 export const deleteBubblePlan = (id: string) => del<void>(`/schedule/bubble/${id}`)
 export const triggerBubblePlan = (id: string) =>
   post<{ runId: string }>(`/schedule/bubble/${id}/trigger`)
+
+// ---------- PVF 字典（ADR-0009） ----------
+
+export interface DictStatus {
+  dungeons: number
+  stackables: number
+  equipments: number
+  job_tree: number
+  quests: number
+}
+
+export interface DictItem {
+  itemId: number
+  name: string
+  kind: 'equipment' | 'stackable'
+}
+
+export interface QuestDict {
+  questIndex: number
+  questName: string
+  questType: string
+  questItems?: string
+}
+
+export const getPvfStatus = (source: ConnectionSource) =>
+  get<DictStatus>(`${sourcePath(source)}/pvf/status`)
+export const searchPvfItems = (source: ConnectionSource, keyword: string, limit = 20) =>
+  get<DictItem[]>(`${sourcePath(source)}/pvf/items`, { keyword, limit })
+export const searchPvfQuests = (source: ConnectionSource, keyword: string, limit = 20) =>
+  get<{ records: QuestDict[]; total: number }>(`${sourcePath(source)}/pvf/quests`, { keyword, limit })
+export const importPvfFromInstance = (instanceId: number) =>
+  post<{ taskId: string }>(`/instances/${instanceId}/pvf/import`)
+export const uploadPvf = (source: ConnectionSource, file: File) => {
+  const form = new FormData()
+  form.append('file', file)
+  return fetch(`${API_BASE}${sourcePath(source)}/pvf/upload`, {
+    method: 'POST',
+    body: form,
+    headers: authHeaders()
+  }).then(parseResult<{ taskId: string }>)
+}
+
+// ---------- 拍卖行（ADR-0010，仅实例源） ----------
+
+export interface AuctionConfig {
+  instanceId?: number
+  auctionDb?: string
+  stopCmd?: string
+  startCmd?: string
+  priceJitter?: number
+}
+
+export interface WhitelistItem {
+  itemId: number
+  cname?: string
+  systemPrice: number
+  quantity: number
+  stackSize: number
+  upgrade?: number
+  endurance?: number
+  sealFlag?: number
+}
+
+export interface AuctionState {
+  listedTotal?: number
+  systemListed?: number
+  pendingMail?: number
+  error?: string
+}
+
+export interface AuctionScheduleVO {
+  id: string
+  name?: string
+  cron?: string
+  enabled?: boolean
+  paused?: boolean
+}
+
+const AUCTION_BASE = (instanceId: number) => `/instances/${instanceId}/auction`
+
+export const getAuctionState = (instanceId: number) =>
+  get<AuctionState>(`${AUCTION_BASE(instanceId)}/state`)
+export const getAuctionConfig = (instanceId: number) =>
+  get<AuctionConfig>(`${AUCTION_BASE(instanceId)}/config`)
+export const saveAuctionConfig = (instanceId: number, data: AuctionConfig) =>
+  put<void>(`${AUCTION_BASE(instanceId)}/config`, data)
+export const getWhitelist = (instanceId: number) =>
+  get<WhitelistItem[]>(`${AUCTION_BASE(instanceId)}/whitelist`)
+export const saveWhitelist = (instanceId: number, data: WhitelistItem) =>
+  post<void>(`${AUCTION_BASE(instanceId)}/whitelist`, data)
+export const deleteWhitelist = (instanceId: number, itemId: number) =>
+  del<void>(`${AUCTION_BASE(instanceId)}/whitelist/${itemId}`)
+export const runAuctionOnce = (instanceId: number) =>
+  post<{ taskId: string }>(`${AUCTION_BASE(instanceId)}/run`)
+export const createAuctionSchedule = (instanceId: number, intervalMinutes: number) =>
+  post<{ id: string }>(`${AUCTION_BASE(instanceId)}/schedule?intervalMinutes=${intervalMinutes}`)
+export const getAuctionSchedules = (instanceId: number) =>
+  get<{ records: AuctionScheduleVO[]; total: number }>(`${AUCTION_BASE(instanceId)}/schedule`)
+
+// ---------- 道具型任务补偿（ADR-0009） ----------
+
+export const grantQuestItems = (source: ConnectionSource, characNo: number, questIndex: number) =>
+  post<{ itemId: number; count: number }[]>(
+    `${sourcePath(source)}/roles/${characNo}/quests/${questIndex}/grant_items`)
