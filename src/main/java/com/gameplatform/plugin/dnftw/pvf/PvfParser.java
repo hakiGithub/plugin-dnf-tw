@@ -23,6 +23,7 @@ public class PvfParser implements Closeable {
     private static final int HEADER_SIZE = 56; // 4 + 0x24 + 4*4
     private static final Charset CP949 = Charset.forName("MS949");
     private static final Charset BIG5 = Charset.forName("Big5");
+    private static final Charset GBK = Charset.forName("GBK");
 
     private final RandomAccessFile file;
     private final int dirTreeLength;
@@ -87,11 +88,14 @@ public class PvfParser implements Closeable {
     // ==================== 解密 ====================
 
     private static void decrypt(byte[] data, long crc32) {
+        // C# 是 uint 运算自然回绕；Java 里 0x81A79011 作 int 字面量符号位为 1，
+        // 提升 long 会符号扩展污染高位——必须先把全部操作数掩到 32 位
         long crc = crc32 & 0xFFFFFFFFL;
+        long passwd = PASSWD & 0xFFFFFFFFL;
         int len = data.length & ~3;
         for (int i = 0; i < len; i += 4) {
             long v = readUIntLE(data, i);
-            long r = ror32(v ^ PASSWD ^ crc, 6);
+            long r = ror32((v ^ passwd ^ crc) & 0xFFFFFFFFL, 6);
             data[i] = (byte) r;
             data[i + 1] = (byte) (r >>> 8);
             data[i + 2] = (byte) (r >>> 16);
@@ -132,7 +136,7 @@ public class PvfParser implements Closeable {
             }
             byte[] s = new byte[len];
             System.arraycopy(data, start + 4, s, 0, len);
-            stringBin.put(i, new String(s, BIG5).replaceAll("\0+$", ""));
+            stringBin.put(i, fixCharset(new String(s, BIG5).replaceAll("\0+$", "")));
         }
     }
 
@@ -164,7 +168,7 @@ public class PvfParser implements Closeable {
                     String k = line.substring(0, gt).trim();
                     String v = line.substring(gt + 1).trim();
                     if (!k.isEmpty() && !v.isEmpty()) {
-                        nString.put(k, v);
+                        nString.put(k, fixCharset(v));
                     }
                 }
             }
@@ -244,6 +248,23 @@ public class PvfParser implements Closeable {
 
     private String str(int index) {
         return stringBin.getOrDefault(index, "");
+    }
+
+    /**
+     * 字符集修正（C# 移植）：主流大陆私服的 Script.pvf 是 GBK 重打包版，而 PVF 规范按
+     * BIG5 解码。C# 工具的技巧：BIG5 解出的串 -> 按 BIG5 取回原始字节 -> 按 GBK 重解
+     * （BIG5 双字节映射近乎双射，作无损中转）。台服原生 BIG5 文件此转换会有个别字形
+     * 差异，与源工具行为一致。
+     */
+    private static String fixCharset(String s) {
+        if (s.isEmpty()) {
+            return s;
+        }
+        try {
+            return new String(s.getBytes(BIG5), GBK);
+        } catch (Exception e) {
+            return s;
+        }
     }
 
     @Override

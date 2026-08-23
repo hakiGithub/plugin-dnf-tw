@@ -324,8 +324,16 @@ public class PvfDictionaryService {
     }
 
     private static String clean(String s) {
+        // tag10 引用形式：<13::name_0`金币`> → 取反引号内的显示名
+        java.util.regex.Matcher m = REF_PATTERN.matcher(s);
+        if (m.find() && m.group(1) != null && !m.group(1).isEmpty()) {
+            return m.group(1).trim();
+        }
         return s.replace("`", "").trim();
     }
+
+    private static final java.util.regex.Pattern REF_PATTERN =
+            java.util.regex.Pattern.compile("<\\d+::\\w+`([^`]*)`>");
 
     /** 取 tag 后到行尾/下一 tag 前的值列表（tag 值为后续行直到下一个 [ 开头的行） */
     private static String[] tagValues(String content, String tag) {
