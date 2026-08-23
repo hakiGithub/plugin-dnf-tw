@@ -49,22 +49,61 @@ public class AuctionService {
 
     // ==================== 配置 ====================
 
+    /**
+     * 实例生效配置：命令为空时按实例容器名自动生成（容器名解析链与平台
+     * DockerInstanceSyncStrategy 对齐：runtime_metadata.containerName →
+     * configInfo.containerName/CONTAINER_NAME/container_name → docker 兜底
+     * game-instance-{id} → 实例名）。用户显式填写的命令原样生效。
+     */
     public AuctionConfigSpec config(long instanceId) {
-        return extensionClient.list(AuctionConfigResource.class, new ListOptions()).stream()
+        AuctionConfigSpec spec = extensionClient.list(AuctionConfigResource.class, new ListOptions()).stream()
                 .filter(r -> r.getSpec() != null && r.getSpec().getInstanceId() != null
                         && r.getSpec().getInstanceId() == instanceId)
                 .findFirst()
-                .map(r -> {
-                    AuctionConfigSpec s = r.getSpec();
-                    // 合并默认值（旧配置可能缺新字段）
-                    AuctionConfigSpec def = new AuctionConfigSpec();
-                    if (s.getAuctionDb() == null) s.setAuctionDb(def.getAuctionDb());
-                    if (s.getStopCmd() == null) s.setStopCmd(def.getStopCmd());
-                    if (s.getStartCmd() == null) s.setStartCmd(def.getStartCmd());
-                    if (s.getPriceJitter() <= 0) s.setPriceJitter(def.getPriceJitter());
-                    return s;
-                })
+                .map(r -> r.getSpec())
                 .orElseGet(AuctionConfigSpec::new);
+        if (spec.getAuctionDb() == null || spec.getAuctionDb().isBlank()) {
+            spec.setAuctionDb(new AuctionConfigSpec().getAuctionDb());
+        }
+        if (spec.getPriceJitter() <= 0) {
+            spec.setPriceJitter(new AuctionConfigSpec().getPriceJitter());
+        }
+        if (spec.getStopCmd() == null || spec.getStopCmd().isBlank()
+                || spec.getStartCmd() == null || spec.getStartCmd().isBlank()) {
+            String container = resolveContainerName(instanceId);
+            String prefix = "docker exec -w /home/neople/auction " + container + " ";
+            if (spec.getStopCmd() == null || spec.getStopCmd().isBlank()) {
+                spec.setStopCmd(prefix + "killall -9 df_auction_r");
+            }
+            if (spec.getStartCmd() == null || spec.getStartCmd().isBlank()) {
+                spec.setStartCmd(prefix + "/data/run/start_auction.sh");
+            }
+        }
+        return spec;
+    }
+
+    /** 实例容器名（与平台 DockerInstanceSyncStrategy 的解析链保持一致） */
+    private String resolveContainerName(long instanceId) {
+        InstanceVO instance = instanceQueryService.getInstanceById(instanceId);
+        if (instance == null) {
+            throw new IllegalArgumentException("实例不存在：" + instanceId);
+        }
+        Map<String, Object> runtime = instance.getRuntimeMetadata();
+        if (runtime != null && runtime.get("containerName") instanceof String s && !s.isBlank()) {
+            return s;
+        }
+        Map<String, Object> config = instance.getConfigInfo();
+        if (config != null) {
+            for (String key : new String[]{"containerName", "CONTAINER_NAME", "container_name"}) {
+                if (config.get(key) instanceof String s && !s.isBlank()) {
+                    return s;
+                }
+            }
+        }
+        if ("docker".equalsIgnoreCase(instance.getDeployType())) {
+            return "game-instance-" + instanceId;
+        }
+        return instance.getInstanceName();
     }
 
     public void saveConfig(long instanceId, AuctionConfigSpec spec, String operator,

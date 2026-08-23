@@ -108,15 +108,19 @@
       <el-form label-width="120px">
         <el-form-item label="拍卖行库"><el-input v-model="configForm.auctionDb" style="width: 260px" /></el-form-item>
         <el-form-item label="停命令">
-          <el-input v-model="configForm.stopCmd" type="textarea" :rows="2" />
+          <el-input v-model="configForm.stopCmd" type="textarea" :rows="2" placeholder="留空 = 按实例容器名自动生成" />
         </el-form-item>
         <el-form-item label="启命令">
-          <el-input v-model="configForm.startCmd" type="textarea" :rows="2" />
+          <el-input v-model="configForm.startCmd" type="textarea" :rows="2" placeholder="留空 = 按实例容器名自动生成" />
         </el-form-item>
         <el-form-item label="价格浮动 ±">
           <el-input-number v-model="configForm.priceJitterPct" :min="1" :max="50" />
           <span class="tip">%（扫货阈值与补货单价的随机浮动）</span>
         </el-form-item>
+      <div class="tip">
+        命令留空 = 按实例容器名自动生成（docker exec -w /home/neople/auction {容器名} …）；
+        显式填写则原样执行。容器名取自实例运行元数据，不同实例各自解析。
+      </div>
       </el-form>
       <template #footer>
         <el-button @click="configVisible = false">取消</el-button>
@@ -175,6 +179,8 @@ const itemSearching = ref(false)
 
 const configVisible = ref(false)
 const configForm = reactive({ auctionDb: '', stopCmd: '', startCmd: '', priceJitterPct: 20 })
+/** 后端解析出的自动命令基线：保存时未改动则提交空串（保持自动生成语义） */
+const autoCmds = reactive({ stop: '', start: '' })
 
 const scheduleVisible = ref(false)
 const schedules = ref<AuctionScheduleVO[]>([])
@@ -251,12 +257,15 @@ async function onDelete(row: WhitelistItem) {
 async function openConfig() {
   if (!instanceId.value) return
   const cfg = await getAuctionConfig(instanceId.value)
+  // 后端返回的是"生效配置"（空命令已按容器名自动补全）；保存时清空 = 恢复自动
   Object.assign(configForm, {
     auctionDb: cfg.auctionDb || 'taiwan_cain_auction_gold',
     stopCmd: cfg.stopCmd || '',
     startCmd: cfg.startCmd || '',
     priceJitterPct: Math.round((cfg.priceJitter || 0.2) * 100)
   })
+  autoCmds.stop = cfg.stopCmd || ''
+  autoCmds.start = cfg.startCmd || ''
   configVisible.value = true
 }
 
@@ -264,8 +273,8 @@ async function onSaveConfig() {
   try {
     await saveAuctionConfig(instanceId.value!, {
       auctionDb: configForm.auctionDb,
-      stopCmd: configForm.stopCmd,
-      startCmd: configForm.startCmd,
+      stopCmd: configForm.stopCmd === autoCmds.stop ? '' : configForm.stopCmd,
+      startCmd: configForm.startCmd === autoCmds.start ? '' : configForm.startCmd,
       priceJitter: configForm.priceJitterPct / 100
     })
     ElMessage.success('已保存')
