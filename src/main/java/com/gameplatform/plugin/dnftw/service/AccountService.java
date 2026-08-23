@@ -163,24 +163,24 @@ public class AccountService {
     }
 
     /**
-     * 充值：直接设置 cera / cera_point 值（源项目语义，非增量）。
-     * option=cera 写 cash_cera.cera；option=cera_point 写 cash_cera_point.cera_point。
+     * 充值（增量语义，ADR-0006）：option=cera → cash_cera.cera += amount；
+     * option=cera_point → cash_cera_point.cera_point += amount。
      */
-    public void recharge(DbConnection conn, int uid, String option, int value, int number, String operator,
+    public void recharge(DbConnection conn, int uid, String option, int amount, String operator,
                          jakarta.servlet.http.HttpServletRequest request) {
         requireAccount(gameDb.dTaiwan(conn), uid);
         int action;
         if ("cera".equals(option)) {
-            gameDb.taiwanBilling(conn).update("UPDATE cash_cera SET cera = ? WHERE account = ?", value, uid);
+            gameDb.taiwanBilling(conn).update("UPDATE cash_cera SET cera = cera + ? WHERE account = ?", amount, uid);
             action = PluginLogService.ACTION_RECHARGE_CERA;
         } else if ("cera_point".equals(option)) {
-            gameDb.taiwanBilling(conn).update("UPDATE cash_cera_point SET cera_point = ? WHERE account = ?", value, uid);
+            gameDb.taiwanBilling(conn).update("UPDATE cash_cera_point SET cera_point = cera_point + ? WHERE account = ?", amount, uid);
             action = PluginLogService.ACTION_RECHARGE_CERA_POINT;
         } else {
             throw new IllegalArgumentException("无效的充值类型: " + option);
         }
-        logService.rechargeLog(conn.sourceKey(), uid, action, number > 0 ? number : value, request);
-        logService.operateLog(conn.sourceKey(), operator, "充值", "uid=" + uid + ", " + option + "=" + value, request);
+        logService.rechargeLog(conn.sourceKey(), uid, action, amount, request);
+        logService.operateLog(conn.sourceKey(), operator, "充值", "uid=" + uid + ", " + option + " +" + amount, request);
     }
 
     /** 重置创建角色次数限制 */

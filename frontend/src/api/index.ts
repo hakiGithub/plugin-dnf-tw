@@ -248,3 +248,115 @@ export const getRechargeLogs = (params: Record<string, any>) =>
   get<Paged<RechargeLogVO>>('/logs/recharge', params)
 export const getOperateLogs = (params: Record<string, any>) =>
   get<Paged<OperateLogVO>>('/logs/operate', params)
+
+// ---------- GM 工具（AY.DNF.GMTool 移植，ADR-0006/0007） ----------
+
+/** 角色资源充值（增量）。type: gold|sp|tp|qp|win|pvp_point */
+export const grantRoleResource = (source: ConnectionSource, characNo: number, type: string, amount: number) =>
+  post<void>(`${sourcePath(source)}/gm/roles/${characNo}/grant`, { type, amount })
+
+/** 属性工具箱。item: slot|weight|expert|equip_level */
+export const boostRole = (source: ConnectionSource, characNo: number, item: string) =>
+  post<void>(`${sourcePath(source)}/gm/roles/${characNo}/boost`, { item })
+
+/** 转职/觉醒 */
+export const changeJob = (source: ConnectionSource, characNo: number, job: number, growType: number) =>
+  post<void>(`${sourcePath(source)}/gm/roles/${characNo}/job`, { job, growType })
+
+/** 全图地狱 */
+export const hellDungeon = (source: ConnectionSource, uid: number) =>
+  post<{ upgraded: number }>(`${sourcePath(source)}/gm/accounts/${uid}/hell`)
+
+/** 清理三件套。target: inventory|avatar|creature */
+export const clearRole = (source: ConnectionSource, characNo: number, target: string) =>
+  post<void>(`${sourcePath(source)}/gm/roles/${characNo}/clear`, { target })
+
+/** 删除/恢复角色（仅 delete_flag） */
+export const setRoleDeleteFlag = (source: ConnectionSource, characNo: number, del: boolean) =>
+  post<void>(`${sourcePath(source)}/gm/roles/${characNo}/delete_flag?delete=${del}`)
+
+export const releaseDeletedNames = (source: ConnectionSource) =>
+  post<{ affected: number }>(`${sourcePath(source)}/gm/release_names`)
+
+export const resetCreateLimitGlobal = (source: ConnectionSource) =>
+  post<{ affected: number }>(`${sourcePath(source)}/gm/reset_create_limit`)
+
+/** 邮件软删（characNo 省略 = 全服） */
+export const softDeleteEmails = (source: ConnectionSource, characNo?: number) =>
+  post<{ affected: number }>(
+    `${sourcePath(source)}/gm/emails/soft_delete${characNo != null ? `?characNo=${characNo}` : ''}`)
+
+// ---------- 在线监控 + 封禁 ----------
+
+export interface OnlineVO {
+  uid: number
+  accountName: string
+  characNo: number
+  characName: string
+  lev: number
+  lastPlayTime?: string
+  online: boolean
+}
+
+export interface PunishVO {
+  mId: number
+  punishType: number
+  punishValue: number
+  applyFlag: number
+  startTime: string
+  endTime: string
+}
+
+export const getOnlineList = (source: ConnectionSource, params: Record<string, any>) =>
+  get<Paged<OnlineVO>>(`${sourcePath(source)}/online`, params)
+export const getPunishList = (source: ConnectionSource, uid: number) =>
+  get<PunishVO[]>(`${sourcePath(source)}/accounts/${uid}/punish`)
+export const punishAccount = (source: ConnectionSource, uid: number, days: number) =>
+  post<void>(`${sourcePath(source)}/accounts/${uid}/punish?days=${days}`)
+export const unpunishAccount = (source: ConnectionSource, uid: number) =>
+  del<void>(`${sourcePath(source)}/accounts/${uid}/punish`)
+
+// ---------- 活动管理 ----------
+
+export interface EventInfoVO {
+  eventId: number
+  explain: string
+}
+
+export interface EventLogVO {
+  logId: number
+  eventType: number
+  parameter1?: string
+  parameter2?: string
+  explain: string
+}
+
+export const getAddableActivities = (source: ConnectionSource) =>
+  get<EventInfoVO[]>(`${sourcePath(source)}/activities`)
+export const getActivityLogs = (source: ConnectionSource, params: Record<string, any>) =>
+  get<Paged<EventLogVO>>(`${sourcePath(source)}/activities/logs`, params)
+export const addActivity = (source: ConnectionSource, data: any) =>
+  post<void>(`${sourcePath(source)}/activities`, data)
+export const deleteActivity = (source: ConnectionSource, logId: number) =>
+  del<void>(`${sourcePath(source)}/activities/${logId}`)
+
+// ---------- 泡点发放（平台定时计划，ADR-0008） ----------
+
+export interface ScheduleVO {
+  id: string
+  name?: string
+  handlerKey?: string
+  cron?: string
+  enabled?: boolean
+  paused?: boolean
+}
+
+export const createBubblePlan = (source: ConnectionSource, data: { type: string; amount: number; intervalMinutes: number }) =>
+  post<{ id: string; sourceKey: string }>(`${sourcePath(source)}/schedule/bubble`, data)
+export const getBubblePlans = (params?: Record<string, any>) =>
+  get<{ records: ScheduleVO[]; total: number }>(`/schedule/bubble`, params)
+export const enableBubblePlan = (id: string) => post<void>(`/schedule/bubble/${id}/enable`)
+export const disableBubblePlan = (id: string) => post<void>(`/schedule/bubble/${id}/disable`)
+export const deleteBubblePlan = (id: string) => del<void>(`/schedule/bubble/${id}`)
+export const triggerBubblePlan = (id: string) =>
+  post<{ runId: string }>(`/schedule/bubble/${id}/trigger`)

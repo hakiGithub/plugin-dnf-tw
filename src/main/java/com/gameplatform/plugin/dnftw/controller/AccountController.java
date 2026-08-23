@@ -86,7 +86,7 @@ public class AccountController {
         return Result.success();
     }
 
-    /** 充值：直接设置为给定值（源项目语义）。option: cera | cera_point */
+    /** 充值（增量，ADR-0006）：加值到当前余额。option: cera | cera_point */
     @PostMapping({"/instances/{instanceId}/accounts/{uid}/recharge",
             "/profiles/{profileId}/accounts/{uid}/recharge"})
     public Result<Void> recharge(@PathVariable(required = false) Long instanceId,
@@ -94,8 +94,7 @@ public class AccountController {
                                  @PathVariable int uid, @Valid @RequestBody RechargeDTO dto,
                                  HttpServletRequest request) {
         DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        accountService.recharge(conn, uid, dto.getCeraOption(), dto.getValue(), dto.getNumber(),
-                operator(request), request);
+        accountService.recharge(conn, uid, dto.getCeraOption(), dto.getAmount(), operator(request), request);
         return Result.success();
     }
 
@@ -151,7 +150,6 @@ public class AccountController {
         @NotBlank
         private String ceraOption;
         @NotNull
-        private Integer value;
-        private Integer number;
+        private Integer amount;
     }
 }

@@ -23,7 +23,7 @@
         <el-table-column prop="capacity" label="金库" width="100" />
         <el-table-column prop="cera" label="D币" width="100" />
         <el-table-column prop="ceraPoint" label="D点" width="100" />
-        <el-table-column label="操作" width="440" fixed="right">
+        <el-table-column label="操作" width="520" fixed="right">
           <template #default="{ row }: any">
             <el-button size="small" @click="openRoles(row.uid)">角色</el-button>
             <el-button size="small" type="primary" @click="openRecharge(row)">充值</el-button>
@@ -31,6 +31,16 @@
             <el-button size="small" @click="openPassword(row.uid)">改密</el-button>
             <el-button size="small" @click="onResetCreate(row.uid)">重置建角色</el-button>
             <el-button size="small" type="danger" @click="onDelete(row)">删除</el-button>
+            <el-dropdown trigger="click" @command="(cmd: string) => onAccCommand(cmd, row)">
+              <el-button size="small">更多<el-icon class="el-icon--right"><arrow-down /></el-icon></el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="punish">封禁账号</el-dropdown-item>
+                  <el-dropdown-item command="unpunish">解封账号</el-dropdown-item>
+                  <el-dropdown-item command="hell">全图地狱（升级现有解锁难度）</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -45,8 +55,8 @@
       />
     </el-card>
 
-    <!-- 充值：直接设置为给定值 -->
-    <el-dialog v-model="rechargeVisible" :title="`充值（uid=${rechargeUid}）`" width="420px">
+    <!-- 充值（增量，ADR-0006） -->
+    <el-dialog v-model="rechargeVisible" :title="`增量充值（uid=${rechargeUid}）`" width="420px">
       <el-form label-width="90px">
         <el-form-item label="充值类型">
           <el-radio-group v-model="rechargeForm.ceraOption">
@@ -54,13 +64,9 @@
             <el-radio value="cera_point">D点（cera_point）</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="设置为">
-          <el-input-number v-model="rechargeForm.value" :min="0" />
-          <span class="tip">注意：充值是将该值直接设置为账号当前余额（源系统语义），非增量</span>
-        </el-form-item>
-        <el-form-item label="记录数量">
-          <el-input-number v-model="rechargeForm.number" :min="0" />
-          <span class="tip">写入充值日志的数量</span>
+        <el-form-item label="增量">
+          <el-input-number v-model="rechargeForm.amount" :min="1" />
+          <span class="tip">加值到当前余额（重新选角色后生效）</span>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -119,6 +125,7 @@
         </el-table-column>
       </el-table>
     </el-dialog>
+
   </div>
 </template>
 
@@ -127,9 +134,10 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   changePassword, createAccount, deleteAccount, getAccounts, getRolesByUid,
-  rechargeAccount, resetCreateCharac, updateAccount,
+  hellDungeon, punishAccount, rechargeAccount, resetCreateCharac, unpunishAccount, updateAccount,
   type AccountVO, type RoleVO
 } from '@/api'
+import { ArrowDown } from '@element-plus/icons-vue'
 import { useConnectionStore } from '@/stores/connection'
 import ConnectionSwitcher from '@/components/ConnectionSwitcher.vue'
 
@@ -144,7 +152,7 @@ const filter = reactive({ uid: '', hasRoles: false, page: 1, size: 20 })
 
 const rechargeVisible = ref(false)
 const rechargeUid = ref(0)
-const rechargeForm = reactive({ ceraOption: 'cera', value: 0, number: 0 })
+const rechargeForm = reactive({ ceraOption: 'cera', amount: 100 })
 
 const createVisible = ref(false)
 const createForm = reactive({ accountName: '', password: '', checkPassword: '', qq: '' })
@@ -189,8 +197,7 @@ async function openRoles(uid: number) {
 function openRecharge(row: AccountVO) {
   rechargeUid.value = row.uid
   rechargeForm.ceraOption = 'cera'
-  rechargeForm.value = row.cera
-  rechargeForm.number = row.cera
+  rechargeForm.amount = 100
   rechargeVisible.value = true
 }
 
@@ -292,6 +299,35 @@ watch(() => store.activeSourceKey, () => {
   filter.page = 1
   load()
 })
+
+// ==================== 更多操作（封禁/全图地狱） ====================
+
+async function onAccCommand(cmd: string, row: AccountVO) {
+  if (!source.value) return
+  const r = row
+  try {
+    if (cmd === 'punish') {
+      const { value } = await ElMessageBox.prompt(
+        `封禁账号 ${r.accountName}（uid=${r.uid}），输入封禁天数：`, '封禁账号', {
+          inputPattern: /^[1-9]\d*$/, inputErrorMessage: '请输入正整数天数'
+        })
+      await punishAccount(source.value, r.uid, Number(value))
+      ElMessage.success(`已封禁 ${value} 天`)
+    } else if (cmd === 'unpunish') {
+      await ElMessageBox.confirm(
+        `确认解封账号 ${r.accountName}（uid=${r.uid}）？将删除其全部封禁记录。`, '解封账号')
+      await unpunishAccount(source.value, r.uid)
+      ElMessage.success('已解封')
+    } else if (cmd === 'hell') {
+      await ElMessageBox.confirm(
+        `将 uid=${r.uid} 已解锁的全部地下城难度升级为地狱级（难度 3）。确认？`, '全图地狱', { type: 'warning' })
+      const { upgraded } = await hellDungeon(source.value, r.uid)
+      ElMessage.success(`已升级 ${upgraded} 个地下城`)
+    }
+  } catch (e: any) {
+    if (e !== 'cancel') ElMessage.error(e.message || '操作失败')
+  }
+}
 </script>
 
 <style scoped lang="scss">
@@ -299,5 +335,6 @@ watch(() => store.activeSourceKey, () => {
 .header { display: flex; justify-content: space-between; align-items: center; }
 .actions { display: flex; gap: 12px; align-items: center; }
 .pager { margin-top: 12px; justify-content: flex-end; }
+.more-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .tip { margin-left: 8px; color: var(--el-text-color-secondary); font-size: 12px; }
 </style>

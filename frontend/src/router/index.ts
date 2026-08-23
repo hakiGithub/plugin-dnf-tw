@@ -41,6 +41,18 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '邮件发放', icon: 'Message' }
   },
   {
+    path: '/online',
+    name: 'Online',
+    component: () => import('@/pages/Online.vue'),
+    meta: { title: '在线监控', icon: 'Monitor' }
+  },
+  {
+    path: '/activities',
+    name: 'Activities',
+    component: () => import('@/pages/Activities.vue'),
+    meta: { title: '活动管理', icon: 'Calendar' }
+  },
+  {
     path: '/logs',
     name: 'Logs',
     component: () => import('@/pages/Logs.vue'),

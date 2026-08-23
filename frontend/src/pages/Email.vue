@@ -6,7 +6,7 @@
           <span>GM 邮件发放</span>
           <div class="actions">
             <ConnectionSwitcher />
-            <el-input-number v-model="uid" :min="1" placeholder="UID" />
+            <el-input v-model="uid" placeholder="UID" clearable class="uid-input" @keyup.enter="loadRoles" />
             <el-button :disabled="!source" @click="loadRoles">加载角色</el-button>
           </div>
         </div>
@@ -85,7 +85,7 @@ const store = useConnectionStore()
 /** 当前连接源（无源时仅展示切换器空态） */
 const source = computed(() => store.activeSource)
 
-const uid = ref<number | undefined>(undefined)
+const uid = ref('')
 const roles = ref<RoleVO[]>([])
 const goldItems = ref<GoldItem[]>([])
 const goldLoading = ref(false)
@@ -108,12 +108,13 @@ async function loadRoles() {
     ElMessage.warning('请先选择连接源')
     return
   }
-  if (!uid.value) {
-    ElMessage.warning('请输入 UID')
+  const uidVal = Number(uid.value)
+  if (!uid.value || !Number.isInteger(uidVal) || uidVal <= 0) {
+    ElMessage.warning('请输入有效的 UID（正整数）')
     return
   }
   try {
-    roles.value = await getRolesByUid(source.value, uid.value)
+    roles.value = await getRolesByUid(source.value, uidVal)
     if (!roles.value.length) ElMessage.info('该账号没有角色')
   } catch (e: any) {
     ElMessage.error(e.message || '加载角色失败')
@@ -163,6 +164,7 @@ watch(() => store.activeSourceKey, () => {
 
 <style scoped lang="scss">
 .page { padding: 16px; }
+.uid-input { width: 140px; }
 .header { display: flex; justify-content: space-between; align-items: center; }
 .actions { display: flex; gap: 12px; align-items: center; }
 .email-form { max-width: 720px; }
