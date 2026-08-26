@@ -79,14 +79,24 @@ public class PvfController {
         return Result.success(Map.of("taskId", taskId));
     }
 
+    /** source 必填（与 l4d2 一致）：宿主按 (source, taskType) 定位 Handler */
+    private static final String SOURCE = "DNF_TW";
+
     private String submit(Long instanceId, String profileId, String localPath) {
-        var builder = TaskSubmitRequest.builder().taskType("pvfImport").scopeType("GLOBAL")
-                .payload(new java.util.HashMap<String, Object>(Map.of("localPath", localPath)));
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("localPath", localPath);
         if (instanceId != null) {
-            builder.payload(Map.of("localPath", localPath, "instanceId", instanceId));
+            payload.put("instanceId", instanceId);
         } else {
-            builder.payload(Map.of("localPath", localPath, "profileId", profileId));
+            payload.put("profileId", profileId);
         }
-        return taskService.submit(builder.build());
+        TaskSubmitRequest request = TaskSubmitRequest.builder()
+                .taskType("pvfImport")
+                .source(SOURCE)
+                .scopeType(instanceId != null ? "INSTANCE" : "GLOBAL")
+                .scopeKey(instanceId != null ? String.valueOf(instanceId) : null)
+                .payload(payload)
+                .build();
+        return taskService.submit(request);
     }
 }
