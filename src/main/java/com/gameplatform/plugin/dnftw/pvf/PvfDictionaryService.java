@@ -208,16 +208,25 @@ public class PvfDictionaryService {
             String itemsDesc = "";
             if ("[seeking]".equals(typeTag)) {
                 StringBuilder sb = new StringBuilder();
-                String[] data = tagValues(content, "[int data]");
-                // int data 成对：itemId, count（索引 0 是条件类型，从 1 起成对，与 C# 一致）
-                for (int i = 1; i + 1 < data.length; i += 2) {
-                    Integer itemId = parseInt(clean(data[i]));
-                    Integer cnt = parseInt(clean(data[i + 1]));
-                    if (itemId != null && cnt != null && cnt > 0) {
-                        if (sb.length() > 0) {
-                            sb.append('@');
+                // [int data] 每行 "itemId	count	..."：行内按 	 拆分、去空串后从 0 起成对（与 C# 一致）
+                for (String dataLine : tagValues(content, "[int data]")) {
+                    String[] parts = dataLine.replace("`", "").trim().split("	");
+                    List<String> nums = new ArrayList<>();
+                    for (String part : parts) {
+                        String v = part.trim();
+                        if (!v.isEmpty() && parseInt(v) != null) {
+                            nums.add(v);
                         }
-                        sb.append(itemId).append('-').append(cnt);
+                    }
+                    for (int i = 0; i + 1 < nums.size(); i += 2) {
+                        Integer itemId = parseInt(nums.get(i));
+                        Integer cnt = parseInt(nums.get(i + 1));
+                        if (itemId != null && cnt != null && cnt > 0) {
+                            if (sb.length() > 0) {
+                                sb.append('@');
+                            }
+                            sb.append(itemId).append('-').append(cnt);
+                        }
                     }
                 }
                 questItems = sb.toString();
