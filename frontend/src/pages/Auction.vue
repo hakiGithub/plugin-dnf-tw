@@ -50,7 +50,7 @@
           <el-table-column prop="cname" label="名称" />
           <el-table-column prop="systemPrice" label="系统价" width="110" />
           <el-table-column prop="quantity" label="数量" width="80" />
-          <el-table-column prop="stackSize" label="堆叠" width="70" />
+          <el-table-column prop="stackSize" label="每捆" width="70" />
           <el-table-column prop="upgrade" label="强化" width="70" />
           <el-table-column prop="endurance" label="耐久" width="70" />
           <el-table-column label="操作" width="120" fixed="right">
@@ -100,12 +100,35 @@
           <div class="tip">字典未导入时到「字典管理」页导入；也可手动填数字 ItemID</div>
         </el-form-item>
         <el-form-item label="名称"><el-input v-model="form.cname" style="width: 220px" placeholder="留空用字典名" /></el-form-item>
-        <el-form-item label="系统价"><el-input-number v-model="form.systemPrice" :min="1" /></el-form-item>
-        <el-form-item label="总数量"><el-input-number v-model="form.quantity" :min="1" /></el-form-item>
-        <el-form-item label="堆叠大小"><el-input-number v-model="form.stackSize" :min="1" /></el-form-item>
-        <el-form-item label="强化"><el-input-number v-model="form.upgrade" :min="0" /></el-form-item>
-        <el-form-item label="耐久"><el-input-number v-model="form.endurance" :min="0" /></el-form-item>
-        <el-form-item label="封装"><el-switch v-model="form.sealFlagBool" /></el-form-item>
+        <el-form-item label="系统价">
+          <el-input-number v-model="form.systemPrice" :min="1" />
+          <span class="tip-inline">单价；一口价 = 系统价 × 每捆数量</span>
+        </el-form-item>
+        <el-form-item label="在架总数量">
+          <el-input-number v-model="form.quantity" :min="1" />
+          <span class="tip-inline">目标在架总个数</span>
+        </el-form-item>
+        <el-form-item label="每捆数量">
+          <el-input-number v-model="form.stackSize" :min="1" />
+          <span class="tip-inline">
+            即堆叠：一条拍卖记录捆多少个。上架条数 = 总数量 ÷ 每捆（向上取整），末捆不满。
+            例：总量 1000、每捆 100 → 上架 10 条各 100 个
+          </span>
+        </el-form-item>
+        <template v-if="showEquipFields">
+          <el-form-item label="强化">
+            <el-input-number v-model="form.upgrade" :min="0" />
+            <span class="tip-inline">装备强化等级</span>
+          </el-form-item>
+          <el-form-item label="耐久">
+            <el-input-number v-model="form.endurance" :min="0" />
+            <span class="tip-inline">装备耐久</span>
+          </el-form-item>
+          <el-form-item label="封装"><el-switch v-model="form.sealFlagBool" /></el-form-item>
+        </template>
+        <el-form-item v-else label=" ">
+          <span class="tip-inline">道具类无需强化/耐久/封装（入库按 0 处理，游戏端不读）</span>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
@@ -169,7 +192,8 @@ import { useConnectionStore } from '@/stores/connection'
 import ConnectionSwitcher from '@/components/ConnectionSwitcher.vue'
 import {
   createAuctionSchedule, deleteWhitelist, getAuctionConfig, getAuctionSchedules, getAuctionState,
-  getWhitelistPage, runAuctionOnce, saveAuctionConfig, saveWhitelist, searchPvfItems,
+  getPvfItemsPage, getWhitelistPage, runAuctionOnce, saveAuctionConfig, saveWhitelist,
+  searchPvfItems,
   type AuctionScheduleVO, type AuctionState, type DictItem, type WhitelistItem
 } from '@/api'
 
@@ -187,7 +211,27 @@ const wlSize = 20
 const wlTotal = ref(0)
 
 const editVisible = ref(false)
-const form = reactive({ itemId: undefined as number | undefined, cname: '', systemPrice: 1000, quantity: 10, stackSize: 1, upgrade: 0, endurance: 35, sealFlagBool: true })
+const form = reactive({
+  itemId: undefined as number | undefined, cname: '', kind: undefined as 'stackable' | 'equipment' | undefined,
+  systemPrice: 1000, quantity: 10, stackSize: 1, upgrade: 0, endurance: 35, sealFlagBool: true
+})
+/** 装备才显示强化/耐久/封装；kind 未知（字典未命中）时默认显示，行为同旧版 */
+const showEquipFields = computed(() => form.kind !== 'stackable')
+
+/** 按 ID 精确查字典判断道具/装备 */
+async function resolveKind(itemId: number): Promise<'stackable' | 'equipment' | undefined> {
+  if (!source.value) return undefined
+  try {
+    const kw = String(itemId)
+    const [eq, stk] = await Promise.all([
+      getPvfItemsPage(source.value, { keyword: kw, kind: 'equipment', page: 1, size: 50 }),
+      getPvfItemsPage(source.value, { keyword: kw, kind: 'stackable', page: 1, size: 50 })
+    ])
+    if (eq.records.some((r) => r.itemId === itemId)) return 'equipment'
+    if (stk.records.some((r) => r.itemId === itemId)) return 'stackable'
+  } catch { /* 字典未导入 */ }
+  return undefined
+}
 const dictItems = ref<DictItem[]>([])
 const itemSearching = ref(false)
 
@@ -243,7 +287,7 @@ function consumeDraft() {
     const draft = JSON.parse(raw)
     if (draft?.itemId && isInstance.value && instanceId.value) {
       Object.assign(form, {
-        itemId: draft.itemId, cname: draft.cname || '', systemPrice: 1000, quantity: 10,
+        itemId: draft.itemId, cname: draft.cname || '', kind: draft.kind || undefined, systemPrice: 1000, quantity: 10,
         stackSize: 1, upgrade: 0, endurance: 35, sealFlagBool: true
       })
       editVisible.value = true
@@ -257,18 +301,23 @@ function onItemPicked(itemId: number | undefined) {
   const hit = dictItems.value.find((d) => d.itemId === itemId)
   if (hit) {
     form.cname = hit.name
+    form.kind = hit.kind
   }
 }
 
 function openEdit(row?: WhitelistItem) {
   if (row) {
     Object.assign(form, {
-      itemId: row.itemId, cname: row.cname || '', systemPrice: row.systemPrice,
+      itemId: row.itemId, cname: row.cname || '', kind: undefined, systemPrice: row.systemPrice,
       quantity: row.quantity, stackSize: row.stackSize, upgrade: row.upgrade || 0,
       endurance: row.endurance || 35, sealFlagBool: (row.sealFlag ?? 1) === 1
     })
+    resolveKind(row.itemId).then((k) => { form.kind = k })
   } else {
-    Object.assign(form, { itemId: undefined, cname: '', systemPrice: 1000, quantity: 10, stackSize: 1, upgrade: 0, endurance: 35, sealFlagBool: true })
+    Object.assign(form, {
+      itemId: undefined, cname: '', kind: undefined, systemPrice: 1000, quantity: 10,
+      stackSize: 1, upgrade: 0, endurance: 35, sealFlagBool: true
+    })
   }
   editVisible.value = true
 }
@@ -393,6 +442,7 @@ watch(() => store.activeSourceKey, () => {
 .stat-value { font-size: 22px; font-weight: 600; }
 .header { display: flex; justify-content: space-between; align-items: center; }
 .actions { display: flex; gap: 8px; }
+.tip-inline { color: var(--el-text-color-secondary); font-size: 12px; }
 .tip { margin-top: 8px; color: var(--el-text-color-secondary); font-size: 12px; }
 .sched-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 </style>
