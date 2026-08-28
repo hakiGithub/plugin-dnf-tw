@@ -633,3 +633,14 @@ html.dark {
 .el-popper {
   max-width: min(92vw, 720px);
 }
+
+// 操作列按钮横排（fixed 列窄容器内 EP 按钮默认 margin-left 会挤成竖排溢出）
+.el-table .cell .row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  .el-button + .el-button {
+    margin-left: 0; // EP 默认 margin-left:12px，flex gap 已足够
+  }
+}

@@ -53,10 +53,12 @@
           <el-table-column prop="stackSize" label="每捆" width="70" />
           <el-table-column prop="upgrade" label="强化" width="70" />
           <el-table-column prop="endurance" label="耐久" width="70" />
-          <el-table-column label="操作" width="120" fixed="right">
+          <el-table-column label="操作" width="150" fixed="right">
             <template #default="{ row }: any">
-              <el-button size="small" @click="openEdit(row)">编辑</el-button>
-              <el-button size="small" type="danger" @click="onDelete(row)">删除</el-button>
+              <div class="row-actions">
+                <el-button size="small" @click="openEdit(row)">编辑</el-button>
+                <el-button size="small" type="danger" @click="onDelete(row)">删除</el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -443,6 +445,7 @@ watch(() => store.activeSourceKey, () => {
 .header { display: flex; justify-content: space-between; align-items: center; }
 .actions { display: flex; gap: 8px; }
 .tip-inline { color: var(--el-text-color-secondary); font-size: 12px; }
+.row-actions { display: flex; gap: 6px; }
 .tip { margin-top: 8px; color: var(--el-text-color-secondary); font-size: 12px; }
 .sched-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 </style>
