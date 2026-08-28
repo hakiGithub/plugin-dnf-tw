@@ -251,11 +251,11 @@ function consumeDraft() {
   } catch { /* 忽略脏数据 */ }
 }
 
-/** 选中字典项后自动回填名称（用户已手填则不覆盖） */
+/** 选中字典项后始终以字典名回填（换选即更新；用户可在回填后自由修改） */
 function onItemPicked(itemId: number | undefined) {
   if (itemId == null) return
   const hit = dictItems.value.find((d) => d.itemId === itemId)
-  if (hit && !form.cname) {
+  if (hit) {
     form.cname = hit.name
   }
 }

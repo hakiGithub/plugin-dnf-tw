@@ -605,3 +605,31 @@ html.dark {
   --el-border-color-light: #314656 !important;
   --el-border-color-lighter: #223342 !important;
 }
+
+// =============================================================================
+// Wujie 容器宽度守卫（ADR-0003 前端约定）
+// Wujie 沙箱下子应用测量的容器宽度可能与宿主实际分配宽度不一致
+// （iframe 尺寸同步时序），el-table 首次测量后锁定像素宽度，容器变窄即溢出
+// 被宿主裁剪。强制表格/分页不超容器，页面根禁止横向溢出。
+// =============================================================================
+.el-table {
+  width: 100% !important;
+  max-width: 100%;
+}
+
+.el-pagination {
+  max-width: 100%;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+.page,
+.dnf-tw-app {
+  max-width: 100%;
+  overflow-x: clip; // 裁掉意外溢出，不产生横向滚动条
+}
+
+// 弹层宽度同样不超视口
+.el-popper {
+  max-width: min(92vw, 720px);
+}

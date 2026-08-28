@@ -165,11 +165,17 @@ export function installWujieSelectPopperFix(): () => void {
     }, 80)
   }
 
+  // 关键补充：远程搜索（el-select filterable remote）会在无任何用户交互时
+  // 异步更新选项并触发 EP 重算弹层位置——事件驱动修正赶不上这种重排。
+  // 低频轮询兜底，保证任何可见弹层最迟 ~150ms 内被钉回。
+  const timer = window.setInterval(correct, 150)
+
   document.addEventListener('click', onClick, true)
   window.addEventListener('scroll', schedule, true)
   window.addEventListener('resize', schedule, true)
 
   return () => {
+    window.clearInterval(timer)
     document.removeEventListener('click', onClick, true)
     window.removeEventListener('scroll', schedule, true)
     window.removeEventListener('resize', schedule, true)
