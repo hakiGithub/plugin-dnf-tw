@@ -246,9 +246,9 @@ public class PvfDictionaryService {
         private String kind; // equipment | stackable
     }
 
-    /** 物品搜索（装备+道具合并），邮件/拍卖行选择器共用 */
+    /** 物品搜索（装备+道具合并），邮件/拍卖行选择器共用（轻量，无分页） */
     public List<DictItem> searchItems(DbConnection conn, String keyword, int limit) {
-        String like = "%" + (keyword == null ? "" : keyword) + "%";
+        String like = like(keyword);
         List<DictItem> out = new ArrayList<>(toolDb(conn).query(
                 "SELECT item_id, item_name FROM stackables WHERE item_name LIKE ? ORDER BY item_id LIMIT ?",
                 (rs, i) -> item(rs.getInt(1), rs.getString(2), "stackable"), like, limit));
@@ -256,6 +256,47 @@ public class PvfDictionaryService {
                 "SELECT item_id, item_name FROM equipments WHERE item_name LIKE ? ORDER BY item_id LIMIT ?",
                 (rs, i) -> item(rs.getInt(1), rs.getString(2), "equipment"), like, limit));
         return out;
+    }
+
+    private static String like(String keyword) {
+        return "%" + (keyword == null ? "" : keyword.trim()) + "%";
+    }
+
+    /** 字典条目 VO（kind: equipment | stackable） */
+    @Data
+    public static class DictItemPage {
+        private List<DictItem> records = new ArrayList<>();
+        private long total;
+        private int page;
+        private int size;
+    }
+
+    /** 物品字典分页（字典管理页）：kind 可选过滤 equipment/stackable */
+    public DictItemPage pageItems(DbConnection conn, String keyword, String kind,
+                                  int page, int size) {
+        DictItemPage resp = new DictItemPage();
+        resp.setPage(page);
+        resp.setSize(size);
+        String like = like(keyword);
+        String table = "equipment".equals(kind) ? "equipments" : "stackables";
+        JdbcTemplate db = toolDb(conn);
+        Long total = db.queryForObject(
+                "SELECT COUNT(*) FROM " + table + " WHERE item_name LIKE ? OR CAST(item_id AS CHAR) LIKE ?",
+                Long.class, like, like);
+        resp.setTotal(total != null ? total : 0);
+        if (resp.getTotal() > 0) {
+            resp.setRecords(db.query(
+                    "SELECT item_id, item_name FROM " + table +
+                            " WHERE item_name LIKE ? OR CAST(item_id AS CHAR) LIKE ? ORDER BY item_id LIMIT ? OFFSET ?",
+                    (rs, i) -> {
+                        DictItem d = new DictItem();
+                        d.setItemId(rs.getInt(1));
+                        d.setName(rs.getString(2));
+                        d.setKind("equipment".equals(kind) ? "equipment" : "stackable");
+                        return d;
+                    }, like, like, size, (page - 1) * size));
+        }
+        return resp;
     }
 
     public Map<String, Object> status(DbConnection conn) {

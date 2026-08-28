@@ -175,6 +175,44 @@ public class AuctionService {
         private int sealFlag;
     }
 
+    /** 白名单分页 + keyword（cname/item_id 过滤） */
+    public Map<String, Object> whitelistPage(DbConnection conn, String keyword, int page, int size) {
+        initTables(conn);
+        String where = " WHERE 1=1";
+        List<Object> args = new ArrayList<>();
+        if (keyword != null && !keyword.isBlank()) {
+            where += " AND (cname LIKE ? OR CAST(item_id AS CHAR) LIKE ?)";
+            args.add("%" + keyword + "%");
+            args.add("%" + keyword + "%");
+        }
+        JdbcTemplate frida = gameDb.database(conn, "frida");
+        Long total = frida.queryForObject("SELECT COUNT(*) FROM auction_whitelist" + where, Long.class, args.toArray());
+        List<Object> qArgs = new ArrayList<>(args);
+        qArgs.add(size);
+        qArgs.add((page - 1) * size);
+        List<WhitelistItem> records = frida.query(
+                "SELECT item_id, cname, system_price, quantity, stack_size, upgrade, endurance, seal_flag " +
+                        "FROM auction_whitelist" + where + " ORDER BY item_id LIMIT ? OFFSET ?",
+                (rs, i) -> {
+                    WhitelistItem w = new WhitelistItem();
+                    w.setItemId(rs.getInt(1));
+                    w.setCname(rs.getString(2));
+                    w.setSystemPrice(rs.getInt(3));
+                    w.setQuantity(rs.getInt(4));
+                    w.setStackSize(rs.getInt(5));
+                    w.setUpgrade(rs.getInt(6));
+                    w.setEndurance(rs.getInt(7));
+                    w.setSealFlag(rs.getInt(8));
+                    return w;
+                }, qArgs.toArray());
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("records", records);
+        resp.put("total", total != null ? total : 0);
+        resp.put("page", page);
+        resp.put("size", size);
+        return resp;
+    }
+
     public List<WhitelistItem> whitelist(DbConnection conn) {
         initTables(conn);
         return gameDb.database(conn, "frida").query(

@@ -58,6 +58,17 @@ public class AuctionController {
         return Result.success(auctionService.whitelist(conn));
     }
 
+    /** 白名单分页（keyword 按 cname/item_id 过滤） */
+    @GetMapping("/whitelist/page")
+    public Result<Map<String, Object>> whitelistPage(@PathVariable Long instanceId,
+                                                     @RequestParam(required = false) String keyword,
+                                                     @RequestParam(defaultValue = "1") int page,
+                                                     @RequestParam(defaultValue = "20") int size) {
+        DbConnection conn = connectionResolver.resolve(instanceId, null);
+        return Result.success(auctionService.whitelistPage(conn, keyword,
+                Math.max(1, page), Math.min(Math.max(1, size), 100)));
+    }
+
     @PostMapping("/whitelist")
     public Result<Void> saveWhitelist(@PathVariable Long instanceId,
                                       @RequestBody AuctionService.WhitelistItem item,

@@ -15,10 +15,11 @@
  * 期望一致即停止，不会无限循环）。
  *
  * 覆盖两类组件（l4d2 方案扩展）：
- *   - el-select：以 aria-expanded="true" 的输入框所属 .el-select 为锚
- *   - el-dropdown：capture 阶段记录最近点击的 .el-dropdown 触发器为锚，
- *     对可见的 .el-dropdown__popper / 含 .el-dropdown-menu 的 .el-popper 修正；
- *     弹层为点击后懒创建，点击后按递减频率重试捕获
+ *   - el-select：aria-expanded="true" 的触发器为锚
+ *   - el-dropdown：capture 阶段记录最近点击的 .el-dropdown 为锚；
+ *     弹层懒创建，点击后按递减频率重试捕获
+ * 配对规则（统一）：优先 aria-controls=<contentId> 精确匹配弹层 id，
+ * 无该属性时才退回"最近可见弹层"启发式——多弹层共存不再配错锚。
  */
 export function installWujieSelectPopperFix(): () => void {
   if (!window.__POWERED_BY_WUJIE__) {
@@ -71,21 +72,39 @@ export function installWujieSelectPopperFix(): () => void {
     enforce(popper)
   }
 
+  /**
+   * 统一配对规则（不再猜测）：EP 触发器带 aria-controls="<contentId>"，
+   * 弹层根节点的 id 就是它——按 id 精确找到所属弹层。
+   * 兼容无 aria-controls 的旧版本：退回"最近的可见弹层"启发式。
+   */
+  function popperOf(trigger: HTMLElement, candidates: HTMLElement[]): HTMLElement | null {
+    const ariaControls = trigger.getAttribute('aria-controls')
+    if (ariaControls) {
+      const exact = candidates.find((p) => p.id === ariaControls)
+      if (exact) return exact
+      // 弹层有时包在 wrapper 里：按 id 前缀查内部
+      const inner = candidates.find((p) => p.querySelector('#' + CSS.escape(ariaControls)))
+      if (inner) return inner
+    }
+    return null
+  }
+
   const correctSelect = () => {
     const inputs = Array.from(
-      document.querySelectorAll<HTMLElement>('.el-select input[aria-expanded="true"]')
+      document.querySelectorAll<HTMLElement>(
+        '.el-select input[aria-expanded="true"], .el-select__wrapper[aria-expanded="true"]'
+      )
     )
     if (!inputs.length) return
     const poppers = Array.from(
       document.querySelectorAll<HTMLElement>('.el-select__popper')
-    ).filter((p) => getComputedStyle(p).display !== 'none')
-    if (!poppers.length) return
-
+    )
     for (const input of inputs) {
       const sel = input.closest('.el-select') as HTMLElement | null
       if (!sel) continue
-      const popper = poppers.length === 1 ? poppers[0] : poppers.find((p) => !p.dataset.wujieFixed)
-      if (popper) pin(popper, sel)
+      const visible = popperOf(input, poppers)
+          || poppers.find((p) => getComputedStyle(p).display !== 'none')
+      if (visible) pin(visible, sel)
     }
   }
 
@@ -109,6 +128,12 @@ export function installWujieSelectPopperFix(): () => void {
       anchor = document.querySelector<HTMLElement>('.el-dropdown')
     }
     if (!anchor) return false
+    const trigger = anchor.querySelector<HTMLElement>('[aria-controls]') || anchor
+    const exact = popperOf(trigger, poppers)
+    if (exact) {
+      pin(exact, anchor)
+      return true
+    }
     for (const popper of poppers) {
       pin(popper, anchor)
     }

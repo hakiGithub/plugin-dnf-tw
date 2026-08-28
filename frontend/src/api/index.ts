@@ -384,6 +384,9 @@ export interface QuestDict {
   questItems?: string
 }
 
+/** 物品字典分页（kind: equipment | stackable） */
+export const getPvfItemsPage = (source: ConnectionSource, params: Record<string, any>) =>
+  get<Paged<DictItem>>(`${sourcePath(source)}/pvf/items/page`, params)
 export const getPvfStatus = (source: ConnectionSource) =>
   get<DictStatus>(`${sourcePath(source)}/pvf/status`)
 export const searchPvfItems = (source: ConnectionSource, keyword: string, limit = 20) =>
@@ -446,6 +449,8 @@ export const getAuctionConfig = (instanceId: number) =>
   get<AuctionConfig>(`${AUCTION_BASE(instanceId)}/config`)
 export const saveAuctionConfig = (instanceId: number, data: AuctionConfig) =>
   put<void>(`${AUCTION_BASE(instanceId)}/config`, data)
+export const getWhitelistPage = (instanceId: number, params: Record<string, any>) =>
+  get<Paged<WhitelistItem>>(`${AUCTION_BASE(instanceId)}/whitelist/page`, params)
 export const getWhitelist = (instanceId: number) =>
   get<WhitelistItem[]>(`${AUCTION_BASE(instanceId)}/whitelist`)
 export const saveWhitelist = (instanceId: number, data: WhitelistItem) =>

@@ -56,6 +56,20 @@
           <el-button type="primary" :disabled="!source" @click="search">搜索</el-button>
         </div>
       </template>
+      <div class="search-bar">
+        <el-radio-group v-model="searchKind" size="small">
+          <el-radio-button value="stackable">道具（{{ fmt(status?.stackables) }}）</el-radio-button>
+          <el-radio-button value="equipment">装备（{{ fmt(status?.equipments) }}）</el-radio-button>
+        </el-radio-group>
+        <el-pagination
+          class="pager"
+          layout="total, prev, pager, next, jumper"
+          :total="total"
+          :page-size="size"
+          :current-page="page"
+          @current-change="(p: number) => { page = p; search() }"
+        />
+      </div>
       <el-table :data="items" v-loading="searching" size="small">
         <el-table-column prop="itemId" label="ItemID" width="110" />
         <el-table-column prop="name" label="名称" />
@@ -78,7 +92,7 @@ import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 import { useConnectionStore } from '@/stores/connection'
 import ConnectionSwitcher from '@/components/ConnectionSwitcher.vue'
-import { getPvfStatus, importPvfFromInstance, searchPvfItems, uploadPvf, type DictItem, type DictStatus } from '@/api'
+import { getPvfItemsPage, getPvfStatus, importPvfFromInstance, uploadPvf, type DictItem, type DictStatus } from '@/api'
 
 const store = useConnectionStore()
 const router = useRouter()
@@ -95,6 +109,10 @@ function addToAuction(row: DictItem) {
 const status = ref<DictStatus | null>(null)
 const taskId = ref('')
 const keyword = ref('')
+const searchKind = ref<'stackable' | 'equipment'>('stackable')
+const page = ref(1)
+const size = 20
+const total = ref(0)
 const items = ref<DictItem[]>([])
 const searching = ref(false)
 
@@ -119,7 +137,11 @@ async function search() {
   }
   searching.value = true
   try {
-    items.value = await searchPvfItems(source.value, keyword.value)
+    const data = await getPvfItemsPage(source.value, {
+      keyword: keyword.value, kind: searchKind.value, page: page.value, size
+    })
+    items.value = data.records
+    total.value = data.total
   } catch (e: any) {
     ElMessage.error(e.message || '搜索失败（字典可能未导入）')
   } finally {
@@ -159,12 +181,21 @@ async function onUpload(file: File) {
 onMounted(async () => {
   await store.ensureLoaded().catch(() => { })
   loadStatus()
+  search()
 })
 
 watch(() => store.activeSourceKey, () => {
   status.value = null
   items.value = []
+  total.value = 0
+  page.value = 1
   loadStatus()
+  search()
+})
+
+watch(searchKind, () => {
+  page.value = 1
+  search()
 })
 </script>
 
@@ -175,4 +206,6 @@ watch(() => store.activeSourceKey, () => {
 .header { display: flex; align-items: center; gap: 12px; }
 .tip { margin-top: 10px; color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; }
 .search-card { margin-top: 16px; }
+.search-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.pager { justify-content: flex-end; }
 </style>

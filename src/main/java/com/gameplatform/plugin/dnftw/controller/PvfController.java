@@ -47,6 +47,19 @@ public class PvfController {
         return Result.success(dictionaryService.searchItems(conn, keyword, Math.min(limit, 100)));
     }
 
+    /** 物品字典分页（字典管理页）：kind=equipment|stackable，keyword 按名称/ID 过滤 */
+    @GetMapping({"/instances/{instanceId}/pvf/items/page", "/profiles/{profileId}/pvf/items/page"})
+    public Result<PvfDictionaryService.DictItemPage> itemsPage(@PathVariable(required = false) Long instanceId,
+                                                               @PathVariable(required = false) String profileId,
+                                                               @RequestParam(required = false) String keyword,
+                                                               @RequestParam(required = false) String kind,
+                                                               @RequestParam(defaultValue = "1") int page,
+                                                               @RequestParam(defaultValue = "20") int size) {
+        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
+        return Result.success(dictionaryService.pageItems(conn, keyword, kind,
+                Math.max(1, page), Math.min(Math.max(1, size), 100)));
+    }
+
     @GetMapping({"/instances/{instanceId}/pvf/quests", "/profiles/{profileId}/pvf/quests"})
     public Result<Map<String, Object>> quests(@PathVariable(required = false) Long instanceId,
                                               @PathVariable(required = false) String profileId,

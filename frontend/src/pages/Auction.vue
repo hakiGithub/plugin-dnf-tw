@@ -35,7 +35,8 @@
           <div class="header">
             <span>白名单（系统补货 + 扫货定价）</span>
             <div class="actions">
-              <el-button size="small" @click="loadAll">刷新</el-button>
+              <el-input v-model="wlKeyword" placeholder="名称/ID" clearable style="width: 140px" @keyup.enter="loadWhitelist" />
+              <el-button size="small" @click="loadWhitelist">刷新</el-button>
               <el-button size="small" type="primary" @click="openEdit()">添加商品</el-button>
               <el-button size="small" @click="configVisible = true">执行配置</el-button>
               <el-button size="small" type="warning" :disabled="!isInstance" @click="onRunOnce">立即执行一次</el-button>
@@ -59,6 +60,14 @@
             </template>
           </el-table-column>
         </el-table>
+        <el-pagination
+          class="pager"
+          layout="total, prev, pager, next"
+          :total="wlTotal"
+          :page-size="wlSize"
+          :current-page="wlPage"
+          @current-change="(p: number) => { wlPage = p; loadWhitelist() }"
+        />
         <div class="tip">
           执行流程：停拍卖行 → 扫货（回收白名单内低于系统价的玩家物品，经 frida.pending_mail 退金币）
           → 系统补货/续期 → 启拍卖行。全程操作日志留痕，异常时也会尝试重新启动拍卖行。
@@ -160,7 +169,7 @@ import { useConnectionStore } from '@/stores/connection'
 import ConnectionSwitcher from '@/components/ConnectionSwitcher.vue'
 import {
   createAuctionSchedule, deleteWhitelist, getAuctionConfig, getAuctionSchedules, getAuctionState,
-  getWhitelist, runAuctionOnce, saveAuctionConfig, saveWhitelist, searchPvfItems,
+  getWhitelistPage, runAuctionOnce, saveAuctionConfig, saveWhitelist, searchPvfItems,
   type AuctionScheduleVO, type AuctionState, type DictItem, type WhitelistItem
 } from '@/api'
 
@@ -172,6 +181,10 @@ const instanceId = computed(() => source.value?.instanceId)
 const state = ref<AuctionState | null>(null)
 const whitelist = ref<WhitelistItem[]>([])
 const loading = ref(false)
+const wlKeyword = ref('')
+const wlPage = ref(1)
+const wlSize = 20
+const wlTotal = ref(0)
 
 const editVisible = ref(false)
 const form = reactive({ itemId: undefined as number | undefined, cname: '', systemPrice: 1000, quantity: 10, stackSize: 1, upgrade: 0, endurance: 35, sealFlagBool: true })
@@ -187,16 +200,25 @@ const scheduleVisible = ref(false)
 const schedules = ref<AuctionScheduleVO[]>([])
 const intervalMinutes = ref(60)
 
+async function loadWhitelist() {
+  if (!instanceId.value) return
+  try {
+    const data = await getWhitelistPage(instanceId.value, {
+      keyword: wlKeyword.value, page: wlPage.value, size: wlSize
+    })
+    whitelist.value = data.records
+    wlTotal.value = data.total
+  } catch (e: any) {
+    ElMessage.error(e.message || '加载白名单失败')
+  }
+}
+
 async function loadAll() {
   if (!instanceId.value) return
   loading.value = true
   try {
-    ;[state.value, whitelist.value] = await Promise.all([
-      getAuctionState(instanceId.value).catch(() => null),
-      getWhitelist(instanceId.value)
-    ])
-  } catch (e: any) {
-    ElMessage.error(e.message || '加载失败')
+    state.value = await getAuctionState(instanceId.value).catch(() => null)
+    await loadWhitelist()
   } finally {
     loading.value = false
   }
@@ -264,7 +286,7 @@ async function onSave() {
     })
     ElMessage.success('已保存')
     editVisible.value = false
-    loadAll()
+    loadWhitelist()
   } catch (e: any) {
     ElMessage.error(e.message || '保存失败')
   }
@@ -275,7 +297,7 @@ async function onDelete(row: WhitelistItem) {
     await ElMessageBox.confirm(`确认删除白名单「${row.cname || row.itemId}」？`, '删除', { type: 'warning' })
     await deleteWhitelist(instanceId.value!, row.itemId)
     ElMessage.success('已删除')
-    loadAll()
+    loadWhitelist()
   } catch (e: any) {
     if (e !== 'cancel') ElMessage.error(e.message || '删除失败')
   }
@@ -304,10 +326,11 @@ async function onSaveConfig() {
       startCmd: configForm.startCmd === autoCmds.start ? '' : configForm.startCmd,
       priceJitter: configForm.priceJitterPct / 100
     })
-    ElMessage.success('已保存')
+    ElMessage.success('配置已保存')
     configVisible.value = false
+    loadAll()
   } catch (e: any) {
-    ElMessage.error(e.message || '保存失败')
+    ElMessage.error(e.message || '保存失败：' + (e.message || ''))
   }
 }
 
@@ -346,17 +369,16 @@ onMounted(async () => {
   await store.ensureLoaded().catch(() => { })
   if (isInstance.value && instanceId.value) {
     loadAll()
-    openConfig().catch(() => { })
     consumeDraft()
   }
 })
 
 watch(() => store.activeSourceKey, () => {
   whitelist.value = []
+  wlPage.value = 1
   state.value = null
   if (isInstance.value && instanceId.value) {
     loadAll()
-    openConfig().catch(() => { })
     consumeDraft()
   }
 })
