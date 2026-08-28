@@ -81,6 +81,7 @@
             clearable
             :remote-method="searchItems"
             :loading="itemSearching"
+            @change="onItemPicked"
             placeholder="输入名称搜索（需先导入 PVF 字典），或直接输入 ItemID"
             style="width: 320px"
           >
@@ -211,6 +212,32 @@ async function searchItems(keyword: string) {
   }
 }
 
+/** 接收字典管理页「加入拍卖行」带入的条目：打开编辑框并预填 */
+function consumeDraft() {
+  try {
+    const raw = sessionStorage.getItem('dnf_tw.auction_draft')
+    if (!raw) return
+    sessionStorage.removeItem('dnf_tw.auction_draft')
+    const draft = JSON.parse(raw)
+    if (draft?.itemId && isInstance.value && instanceId.value) {
+      Object.assign(form, {
+        itemId: draft.itemId, cname: draft.cname || '', systemPrice: 1000, quantity: 10,
+        stackSize: 1, upgrade: 0, endurance: 35, sealFlagBool: true
+      })
+      editVisible.value = true
+    }
+  } catch { /* 忽略脏数据 */ }
+}
+
+/** 选中字典项后自动回填名称（用户已手填则不覆盖） */
+function onItemPicked(itemId: number | undefined) {
+  if (itemId == null) return
+  const hit = dictItems.value.find((d) => d.itemId === itemId)
+  if (hit && !form.cname) {
+    form.cname = hit.name
+  }
+}
+
 function openEdit(row?: WhitelistItem) {
   if (row) {
     Object.assign(form, {
@@ -320,6 +347,7 @@ onMounted(async () => {
   if (isInstance.value && instanceId.value) {
     loadAll()
     openConfig().catch(() => { })
+    consumeDraft()
   }
 })
 
@@ -329,6 +357,7 @@ watch(() => store.activeSourceKey, () => {
   if (isInstance.value && instanceId.value) {
     loadAll()
     openConfig().catch(() => { })
+    consumeDraft()
   }
 })
 </script>

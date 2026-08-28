@@ -59,8 +59,13 @@
       <el-table :data="items" v-loading="searching" size="small">
         <el-table-column prop="itemId" label="ItemID" width="110" />
         <el-table-column prop="name" label="名称" />
-        <el-table-column prop="kind" label="类别" width="120">
+        <el-table-column prop="kind" label="类别" width="100">
           <template #default="{ row }">{{ row.kind === 'equipment' ? '装备' : '道具' }}</template>
+        </el-table-column>
+        <el-table-column v-if="isInstance" label="操作" width="130">
+          <template #default="{ row }: any">
+            <el-button size="small" type="primary" @click="addToAuction(row)">加入拍卖行</el-button>
+          </template>
         </el-table-column>
       </el-table>
     </el-card>
@@ -70,13 +75,22 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useRouter } from 'vue-router'
 import { useConnectionStore } from '@/stores/connection'
 import ConnectionSwitcher from '@/components/ConnectionSwitcher.vue'
 import { getPvfStatus, importPvfFromInstance, searchPvfItems, uploadPvf, type DictItem, type DictStatus } from '@/api'
 
 const store = useConnectionStore()
+const router = useRouter()
 const source = computed(() => store.activeSource)
 const isInstance = computed(() => source.value?.kind === 'instance')
+
+/** 字典条目 → 拍卖行白名单编辑（经 sessionStorage 传递，Auction 页打开编辑框并回填） */
+function addToAuction(row: DictItem) {
+  sessionStorage.setItem('dnf_tw.auction_draft',
+    JSON.stringify({ itemId: row.itemId, cname: row.name, kind: row.kind }))
+  router.push('/auction')
+}
 
 const status = ref<DictStatus | null>(null)
 const taskId = ref('')
