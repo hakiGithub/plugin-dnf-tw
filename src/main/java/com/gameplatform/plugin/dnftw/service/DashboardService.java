@@ -3,8 +3,8 @@ package com.gameplatform.plugin.dnftw.service;
 import com.gameplatform.vo.InstanceVO;
 import com.gameplatform.plugin.dnftw.extension.RechargeLogResource;
 import com.gameplatform.plugin.dnftw.extension.RechargeLogSpec;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.gamedb.GameDbManager;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.extension.ExtensionClient;
 import com.gameplatform.plugin.service.InstanceQueryService;
 import lombok.Data;
@@ -31,11 +31,10 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DashboardService {
 
-    private final GameDbManager gameDb;
     private final ExtensionClient extensionClient;
     private final InstanceQueryService instanceQueryService;
     private final DbProfileService dbProfileService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
 
     @Data
     public static class StatCount {
@@ -85,13 +84,13 @@ public class DashboardService {
         List<InstanceVO> instances = instanceQueryService.listByGameCode("dnf_tw");
         for (InstanceVO inst : instances) {
             try {
-                DbConnection conn = connectionResolver.resolve(inst.getId(), null);
-                OverviewItem item = baseItem(conn, inst.getInstanceName(), "instance");
+                GameDatabases db = connectionSources.open(inst.getId(), null);
+                OverviewItem item = baseItem(db, inst.getInstanceName(), "instance");
                 item.setInstanceId(inst.getId());
-                if (conn.sourceKey().startsWith("profile:")) {
+                if (db.isProfile()) {
                     item.setName(inst.getInstanceName() + "（档案接管）");
                 }
-                items.add(probe(item, conn));
+                items.add(probe(item, db));
             } catch (Exception e) {
                 OverviewItem failed = new OverviewItem();
                 failed.setSourceKey("instance:" + inst.getId());
@@ -109,10 +108,10 @@ public class DashboardService {
                 continue; // 关联实例的档案已作为该实例的替身出现
             }
             try {
-                DbConnection conn = connectionResolver.resolve(null, profile.getId());
-                OverviewItem item = baseItem(conn, profile.getName(), "profile");
+                GameDatabases db = connectionSources.open(null, profile.getId());
+                OverviewItem item = baseItem(db, profile.getName(), "profile");
                 item.setProfileId(profile.getId());
-                items.add(probe(item, conn));
+                items.add(probe(item, db));
             } catch (Exception e) {
                 OverviewItem failed = new OverviewItem();
                 failed.setSourceKey("profile:" + profile.getId());
@@ -127,23 +126,23 @@ public class DashboardService {
         return items;
     }
 
-    private OverviewItem baseItem(DbConnection conn, String name, String kind) {
+    private OverviewItem baseItem(GameDatabases db, String name, String kind) {
         OverviewItem item = new OverviewItem();
-        item.setSourceKey(conn.sourceKey());
+        item.setSourceKey(db.sourceKey());
         item.setName(name);
         item.setKind(kind);
         return item;
     }
 
     /** 探测连接：失败时强制重建一次（隧道断开自愈路径）再测 */
-    private OverviewItem probe(OverviewItem item, DbConnection conn) {
+    private OverviewItem probe(OverviewItem item, GameDatabases db) {
         try {
-            item.setStat(statCount(conn));
+            item.setStat(statCount(db));
             item.setConnected(true);
         } catch (Exception first) {
             try {
-                gameDb.rebuild(conn);
-                item.setStat(statCount(conn));
+                db.rebuild();
+                item.setStat(statCount(db));
                 item.setConnected(true);
             } catch (Exception second) {
                 item.setConnected(false);
@@ -153,15 +152,15 @@ public class DashboardService {
         return item;
     }
 
-    public StatCount statCount(DbConnection conn) {
+    public StatCount statCount(GameDatabases db) {
         StatCount sc = new StatCount();
-        sc.setUserTotal(gameDb.dTaiwan(conn).queryForObject("SELECT COUNT(*) FROM accounts", Long.class));
-        sc.setCharacTotal(gameDb.taiwanCain(conn).queryForObject(
+        sc.setUserTotal(db.dTaiwan().queryForObject("SELECT COUNT(*) FROM accounts", Long.class));
+        sc.setCharacTotal(db.taiwanCain().queryForObject(
                 "SELECT COUNT(*) FROM charac_info WHERE delete_flag = 0", Long.class));
         for (RechargeLogResource r : extensionClient.listAll(RechargeLogResource.class)) {
             RechargeLogSpec spec = r.getSpec();
             if (spec == null || spec.getAction() == null
-                    || !conn.sourceKey().equals(spec.getSourceKey())) {
+                    || !db.sourceKey().equals(spec.getSourceKey())) {
                 continue;
             }
             if (spec.getAction() == PluginLogService.ACTION_RECHARGE_CERA) {
@@ -173,13 +172,13 @@ public class DashboardService {
         return sc;
     }
 
-    public Map<String, Object> top5(DbConnection conn) {
+    public Map<String, Object> top5(GameDatabases db) {
         Map<Integer, Long> cera = new HashMap<>();
         Map<Integer, Long> ceraPoint = new HashMap<>();
         for (RechargeLogResource r : extensionClient.listAll(RechargeLogResource.class)) {
             RechargeLogSpec spec = r.getSpec();
             if (spec == null || spec.getUid() == null || spec.getAction() == null
-                    || !conn.sourceKey().equals(spec.getSourceKey())) {
+                    || !db.sourceKey().equals(spec.getSourceKey())) {
                 continue;
             }
             Map<Integer, Long> target = spec.getAction() == PluginLogService.ACTION_RECHARGE_CERA
@@ -187,20 +186,20 @@ public class DashboardService {
             target.merge(spec.getUid(), (long) orZero(spec.getNumber()), Long::sum);
         }
         Map<String, Object> resp = new HashMap<>();
-        resp.put("cera", topOf(conn, cera));
-        resp.put("cera_point", topOf(conn, ceraPoint));
+        resp.put("cera", topOf(db, cera));
+        resp.put("cera_point", topOf(db, ceraPoint));
         return resp;
     }
 
     /** 当年按月充值汇总（Java 侧聚合，见 ADR-0002） */
-    public Chart chart(DbConnection conn) {
+    public Chart chart(GameDatabases db) {
         int year = LocalDateTime.now().getYear();
         long[] cera = new long[12];
         long[] ceraPoint = new long[12];
         for (RechargeLogResource r : extensionClient.listAll(RechargeLogResource.class)) {
             RechargeLogSpec spec = r.getSpec();
             if (spec == null || spec.getTime() == null || spec.getAction() == null
-                    || !conn.sourceKey().equals(spec.getSourceKey())) {
+                    || !db.sourceKey().equals(spec.getSourceKey())) {
                 continue;
             }
             LocalDateTime t = LocalDateTime.ofInstant(
@@ -222,20 +221,20 @@ public class DashboardService {
         return chart;
     }
 
-    public String accountName(DbConnection conn, int uid) {
-        List<String> names = gameDb.dTaiwan(conn).query(
+    public String accountName(GameDatabases db, int uid) {
+        List<String> names = db.dTaiwan().query(
                 "SELECT accountname FROM accounts WHERE UID = ?", (rs, i) -> rs.getString(1), uid);
         return names.isEmpty() ? String.valueOf(uid) : names.get(0);
     }
 
-    private List<TopInfo> topOf(DbConnection conn, Map<Integer, Long> totals) {
+    private List<TopInfo> topOf(GameDatabases db, Map<Integer, Long> totals) {
         return totals.entrySet().stream()
                 .sorted(Map.Entry.<Integer, Long>comparingByValue(Comparator.reverseOrder()))
                 .limit(5)
                 .map(e -> {
                     TopInfo t = new TopInfo();
                     t.setUid(e.getKey());
-                    t.setAccountName(accountName(conn, e.getKey()));
+                    t.setAccountName(accountName(db, e.getKey()));
                     t.setTotal(e.getValue());
                     return t;
                 })

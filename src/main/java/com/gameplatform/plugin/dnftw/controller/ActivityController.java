@@ -1,9 +1,9 @@
 package com.gameplatform.plugin.dnftw.controller;
 
 import com.gameplatform.common.result.Result;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import com.gameplatform.plugin.dnftw.service.ActivityService;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -23,13 +23,13 @@ import java.util.Map;
 public class ActivityController {
 
     private final ActivityService activityService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
 
     @GetMapping({"/instances/{instanceId}/activities", "/profiles/{profileId}/activities"})
     public Result<List<ActivityService.EventInfoVO>> addable(@PathVariable(required = false) Long instanceId,
                                                              @PathVariable(required = false) String profileId) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(activityService.addable(conn));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(activityService.addable(db));
     }
 
     @GetMapping({"/instances/{instanceId}/activities/logs", "/profiles/{profileId}/activities/logs"})
@@ -37,16 +37,16 @@ public class ActivityController {
                                             @PathVariable(required = false) String profileId,
                                             @RequestParam(defaultValue = "1") int page,
                                             @RequestParam(defaultValue = "20") int size) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(activityService.logs(conn, page, size));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(activityService.logs(db, page, size));
     }
 
     @PostMapping({"/instances/{instanceId}/activities", "/profiles/{profileId}/activities"})
     public Result<Void> add(@PathVariable(required = false) Long instanceId,
                             @PathVariable(required = false) String profileId,
                             @Valid @RequestBody AddActivityDTO dto, HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        activityService.add(conn, dto.getEventType(), dto.getParameter1(), dto.getParameter2(),
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        activityService.add(db, dto.getEventType(), dto.getParameter1(), dto.getParameter2(),
                 operator(request), request);
         return Result.success();
     }
@@ -55,8 +55,8 @@ public class ActivityController {
     public Result<Void> delete(@PathVariable(required = false) Long instanceId,
                                @PathVariable(required = false) String profileId,
                                @PathVariable long logId, HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        activityService.delete(conn, logId, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        activityService.delete(db, logId, operator(request), request);
         return Result.success();
     }
 

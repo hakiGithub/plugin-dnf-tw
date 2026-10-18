@@ -3,8 +3,8 @@ package com.gameplatform.plugin.dnftw.controller;
 import com.gameplatform.common.result.Result;
 import com.gameplatform.plugin.dnftw.auction.AuctionConfigSpec;
 import com.gameplatform.plugin.dnftw.auction.AuctionService;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.schedule.ScheduleCreateRequest;
 import com.gameplatform.plugin.schedule.ScheduleQuery;
 import com.gameplatform.plugin.schedule.ScheduleService;
@@ -30,14 +30,14 @@ import java.util.Map;
 public class AuctionController {
 
     private final AuctionService auctionService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
     private final TaskService taskService;
     private final ScheduleService scheduleService;
 
     @GetMapping("/state")
     public Result<Map<String, Object>> state(@PathVariable Long instanceId) {
-        DbConnection conn = connectionResolver.resolve(instanceId, null);
-        return Result.success(auctionService.state(conn, instanceId));
+        GameDatabases db = connectionSources.open(instanceId, null);
+        return Result.success(auctionService.state(db, instanceId));
     }
 
     @GetMapping("/config")
@@ -54,8 +54,8 @@ public class AuctionController {
 
     @GetMapping("/whitelist")
     public Result<List<AuctionService.WhitelistItem>> whitelist(@PathVariable Long instanceId) {
-        DbConnection conn = connectionResolver.resolve(instanceId, null);
-        return Result.success(auctionService.whitelist(conn));
+        GameDatabases db = connectionSources.open(instanceId, null);
+        return Result.success(auctionService.whitelist(db));
     }
 
     /** 白名单分页（keyword 按 cname/item_id 过滤） */
@@ -64,8 +64,8 @@ public class AuctionController {
                                                      @RequestParam(required = false) String keyword,
                                                      @RequestParam(defaultValue = "1") int page,
                                                      @RequestParam(defaultValue = "20") int size) {
-        DbConnection conn = connectionResolver.resolve(instanceId, null);
-        return Result.success(auctionService.whitelistPage(conn, keyword,
+        GameDatabases db = connectionSources.open(instanceId, null);
+        return Result.success(auctionService.whitelistPage(db, keyword,
                 Math.max(1, page), Math.min(Math.max(1, size), 100)));
     }
 
@@ -73,16 +73,16 @@ public class AuctionController {
     public Result<Void> saveWhitelist(@PathVariable Long instanceId,
                                       @RequestBody AuctionService.WhitelistItem item,
                                       HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, null);
-        auctionService.saveWhitelist(conn, item, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, null);
+        auctionService.saveWhitelist(db, item, operator(request), request);
         return Result.success();
     }
 
     @DeleteMapping("/whitelist/{itemId}")
     public Result<Void> deleteWhitelist(@PathVariable Long instanceId, @PathVariable int itemId,
                                         HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, null);
-        auctionService.deleteWhitelist(conn, itemId, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, null);
+        auctionService.deleteWhitelist(db, itemId, operator(request), request);
         return Result.success();
     }
 

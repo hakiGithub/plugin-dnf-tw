@@ -1,7 +1,6 @@
 package com.gameplatform.plugin.dnftw.service;
 
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.gamedb.GameDbManager;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,7 +25,6 @@ public class OnlineService {
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private final GameDbManager gameDb;
     private final PluginLogService logService;
 
     @Data
@@ -41,11 +39,11 @@ public class OnlineService {
     }
 
     /** 在线/全部玩家搜索：账号名/角色名模糊过滤，仅在线开关。角色名乱码修正同 RoleService。 */
-    public Map<String, Object> list(DbConnection conn, String accountName, String characName,
+    public Map<String, Object> list(GameDatabases db, String accountName, String characName,
                                     boolean onlyOnline, int page, int size) {
-        JdbcTemplate cain = gameDb.taiwanCain(conn);
-        JdbcTemplate dTaiwan = gameDb.dTaiwan(conn);
-        JdbcTemplate login = gameDb.taiwanLogin(conn);
+        JdbcTemplate cain = db.taiwanCain();
+        JdbcTemplate dTaiwan = db.dTaiwan();
+        JdbcTemplate login = db.taiwanLogin();
 
         // 在线 uid 集合（m_id）
         List<Integer> onlineUids = onlyOnline
@@ -98,7 +96,7 @@ public class OnlineService {
 
         var onlineSet = new java.util.HashSet<>(onlineUids);
         for (OnlineVO vo : records) {
-            vo.setAccountName(accountName(conn, vo.getUid()));
+            vo.setAccountName(accountName(db, vo.getUid()));
             vo.setOnline(onlineSet.contains(vo.getUid()));
             List<String> t = cain.query(
                     "SELECT last_play_time FROM charac_stat WHERE charac_no = ?",
@@ -126,8 +124,8 @@ public class OnlineService {
         private String endTime;
     }
 
-    public List<PunishVO> punishList(DbConnection conn, int uid) {
-        return gameDb.dTaiwan(conn).query(
+    public List<PunishVO> punishList(GameDatabases db, int uid) {
+        return db.dTaiwan().query(
                 "SELECT m_id, punish_type, punish_value, apply_flag, start_time, end_time " +
                         "FROM member_punish_info WHERE m_id = ?",
                 (rs, i) -> {
@@ -146,27 +144,27 @@ public class OnlineService {
      * 封禁账号：写入 member_punish_info 一行（punish_type=1 封停，apply_flag=1 生效，
      * end_time = now + days）。列语义依私服版本，见术语表 ⚠️。
      */
-    public void punish(DbConnection conn, int uid, int days, String operator,
+    public void punish(GameDatabases db, int uid, int days, String operator,
                        jakarta.servlet.http.HttpServletRequest request) {
         String now = LocalDateTime.now().format(TS);
         String end = LocalDateTime.now().plusDays(days).format(TS);
-        gameDb.dTaiwan(conn).update(
+        db.dTaiwan().update(
                 "INSERT INTO member_punish_info (m_id, punish_type, punish_value, apply_flag, start_time, end_time) " +
                         "VALUES (?, 1, 0, 1, ?, ?)", uid, now, end);
-        logService.operateLog(conn.sourceKey(), operator, "封禁账号",
+        logService.operateLog(db.sourceKey(), operator, "封禁账号",
                 "uid=" + uid + ", " + days + " 天", request);
     }
 
     /** 解封：删除该账号全部封禁记录 */
-    public int unpunish(DbConnection conn, int uid, String operator,
+    public int unpunish(GameDatabases db, int uid, String operator,
                         jakarta.servlet.http.HttpServletRequest request) {
-        int n = gameDb.dTaiwan(conn).update("DELETE FROM member_punish_info WHERE m_id = ?", uid);
-        logService.operateLog(conn.sourceKey(), operator, "解封账号", "uid=" + uid + ", 影响行数=" + n, request);
+        int n = db.dTaiwan().update("DELETE FROM member_punish_info WHERE m_id = ?", uid);
+        logService.operateLog(db.sourceKey(), operator, "解封账号", "uid=" + uid + ", 影响行数=" + n, request);
         return n;
     }
 
-    private String accountName(DbConnection conn, int uid) {
-        List<String> names = gameDb.dTaiwan(conn).query(
+    private String accountName(GameDatabases db, int uid) {
+        List<String> names = db.dTaiwan().query(
                 "SELECT accountname FROM accounts WHERE UID = ?", (rs, i) -> rs.getString(1), uid);
         return names.isEmpty() ? String.valueOf(uid) : names.get(0);
     }

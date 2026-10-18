@@ -1,7 +1,6 @@
 package com.gameplatform.plugin.dnftw.service;
 
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.gamedb.GameDbManager;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,7 +18,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ActivityService {
 
-    private final GameDbManager gameDb;
     private final PluginLogService logService;
 
     @Data
@@ -38,8 +36,8 @@ public class ActivityService {
     }
 
     /** 可添加的活动（dnf_event_info 中有说明且非占位行） */
-    public List<EventInfoVO> addable(DbConnection conn) {
-        return gameDb.dTaiwan(conn).query(
+    public List<EventInfoVO> addable(GameDatabases db) {
+        return db.dTaiwan().query(
                 "SELECT event_id, event_explain FROM dnf_event_info " +
                         "WHERE event_explain IS NOT NULL AND event_explain NOT LIKE 'event%' " +
                         "ORDER BY event_id",
@@ -52,12 +50,12 @@ public class ActivityService {
     }
 
     /** 已添加的活动（log ⋈ info） */
-    public Map<String, Object> logs(DbConnection conn, int page, int size) {
-        JdbcTemplate db = gameDb.dTaiwan(conn);
-        Long total = db.queryForObject(
+    public Map<String, Object> logs(GameDatabases db, int page, int size) {
+        JdbcTemplate dTaiwan = db.dTaiwan();
+        Long total = dTaiwan.queryForObject(
                 "SELECT COUNT(*) FROM dnf_event_log l INNER JOIN dnf_event_info i ON l.event_type = i.event_id",
                 Long.class);
-        List<EventLogVO> records = db.query(
+        List<EventLogVO> records = dTaiwan.query(
                 "SELECT l.log_id, l.event_type, l.parameter1, l.parameter2, i.event_explain " +
                         "FROM dnf_event_log l INNER JOIN dnf_event_info i ON l.event_type = i.event_id " +
                         "ORDER BY l.log_id LIMIT ? OFFSET ?",
@@ -79,20 +77,20 @@ public class ActivityService {
     }
 
     /** 添加活动：向 dnf_event_log 插入一行（其余列按 C# 工具写死 0/空） */
-    public void add(DbConnection conn, int eventType, String param1, String param2, String operator,
+    public void add(GameDatabases db, int eventType, String param1, String param2, String operator,
                     jakarta.servlet.http.HttpServletRequest request) {
-        gameDb.dTaiwan(conn).update(
+        db.dTaiwan().update(
                 "INSERT INTO dnf_event_log (occ_time, event_type, parameter1, parameter2, server_id, " +
                         "event_flag, start_time, end_time, m_id, expl, etc) " +
                         "VALUES (0, ?, ?, ?, 0, 0, 0, 0, 0, '0', '')",
                 eventType, param1, param2);
-        logService.operateLog(conn.sourceKey(), operator, "添加活动",
+        logService.operateLog(db.sourceKey(), operator, "添加活动",
                 "event_type=" + eventType + ", p1=" + param1 + ", p2=" + param2, request);
     }
 
-    public void delete(DbConnection conn, long logId, String operator,
+    public void delete(GameDatabases db, long logId, String operator,
                        jakarta.servlet.http.HttpServletRequest request) {
-        gameDb.dTaiwan(conn).update("DELETE FROM dnf_event_log WHERE log_id = ?", logId);
-        logService.operateLog(conn.sourceKey(), operator, "删除活动", "log_id=" + logId, request);
+        db.dTaiwan().update("DELETE FROM dnf_event_log WHERE log_id = ?", logId);
+        logService.operateLog(db.sourceKey(), operator, "删除活动", "log_id=" + logId, request);
     }
 }

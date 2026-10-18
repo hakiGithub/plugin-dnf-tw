@@ -3,9 +3,8 @@ package com.gameplatform.plugin.dnftw.controller;
 import com.gameplatform.vo.InstanceVO;
 import com.gameplatform.common.result.Result;
 import com.gameplatform.plugin.dnftw.extension.DbProfileSpec;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.gamedb.GameDbManager;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.dnftw.service.DbProfileService;
 import com.gameplatform.plugin.service.InstanceQueryService;
 import jakarta.validation.Valid;
@@ -31,8 +30,7 @@ public class ConnectionController {
 
     private final InstanceQueryService instanceQueryService;
     private final DbProfileService dbProfileService;
-    private final DbConnectionResolver connectionResolver;
-    private final GameDbManager gameDb;
+    private final ConnectionSources connectionSources;
 
     /** 切换器连接源项：kind=instance（自动）| profile（档案） */
     @Data
@@ -108,7 +106,7 @@ public class ConnectionController {
     @DeleteMapping("/profiles/{profileId}")
     public Result<Void> deleteProfile(@PathVariable String profileId) {
         dbProfileService.delete(profileId);
-        gameDb.release("profile:" + profileId);
+        connectionSources.releaseProfile(profileId);
         return Result.success();
     }
 
@@ -116,15 +114,15 @@ public class ConnectionController {
     @PostMapping("/test")
     public Result<Map<String, Object>> test(@RequestParam(required = false) Long instanceId,
                                             @RequestParam(required = false) String profileId) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        boolean ok = gameDb.healthCheck(conn);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        boolean ok = db.healthCheck();
         if (!ok) {
-            gameDb.rebuild(conn);
-            ok = gameDb.healthCheck(conn);
+            db.rebuild();
+            ok = db.healthCheck();
         }
         Map<String, Object> resp = new HashMap<>();
         resp.put("connected", ok);
-        resp.put("sourceKey", conn.sourceKey());
+        resp.put("sourceKey", db.sourceKey());
         return Result.success(resp);
     }
 

@@ -1,6 +1,6 @@
 package com.gameplatform.plugin.dnftw.service;
 
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import com.gameplatform.plugin.dnftw.pvf.PvfDictionaryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,9 +23,9 @@ public class QuestItemService {
     public record QuestItem(int itemId, int count) { }
 
     /** 返回发放的道具清单（空 = 字典无此任务或任务不需要道具） */
-    public List<QuestItem> grantItems(DbConnection conn, int characNo, int questIndex, String operator,
+    public List<QuestItem> grantItems(GameDatabases db, int characNo, int questIndex, String operator,
                                       jakarta.servlet.http.HttpServletRequest request) {
-        List<int[]> items = dictionaryService.questItems(conn, questIndex);
+        List<int[]> items = dictionaryService.questItems(db, questIndex);
         if (items.isEmpty()) {
             throw new IllegalArgumentException(
                     "任务 " + questIndex + " 在字典中无所需道具（未导入 PVF 或非道具型任务）");
@@ -36,7 +36,7 @@ public class QuestItemService {
             email.setCode(pair[0]);
             email.setNumber(pair[1]);
             email.setSealFlag(true);
-            roleService.sendEmail(conn, characNo, email, operator, request);
+            roleService.sendEmail(db, characNo, email, operator, request);
             granted.add(new QuestItem(pair[0], pair[1]));
         }
         return granted;

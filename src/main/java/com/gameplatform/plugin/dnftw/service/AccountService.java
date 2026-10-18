@@ -1,7 +1,6 @@
 package com.gameplatform.plugin.dnftw.service;
 
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.gamedb.GameDbManager;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -27,7 +26,6 @@ public class AccountService {
 
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    private final GameDbManager gameDb;
     private final PluginLogService logService;
 
     @Data
@@ -43,15 +41,15 @@ public class AccountService {
     }
 
     /** 账号列表（可按 uid 前缀过滤；hasRoles=true 只看有角色的账号） */
-    public Map<String, Object> list(DbConnection conn, String uid, boolean hasRoles, int page, int size) {
-        JdbcTemplate db = gameDb.dTaiwan(conn);
+    public Map<String, Object> list(GameDatabases db, String uid, boolean hasRoles, int page, int size) {
+        JdbcTemplate accounts = db.dTaiwan();
         StringBuilder where = new StringBuilder(" WHERE 1=1");
         List<Object> args = new ArrayList<>();
         if (uid != null && !uid.isBlank()) {
             where.append(" AND CAST(UID AS CHAR) LIKE ?");
             args.add(uid + "%");
         }
-        Long total = db.queryForObject("SELECT COUNT(*) FROM accounts" + where, Long.class, args.toArray());
+        Long total = accounts.queryForObject("SELECT COUNT(*) FROM accounts" + where, Long.class, args.toArray());
 
         StringBuilder sql = new StringBuilder("SELECT UID, accountname, qq FROM accounts")
                 .append(where).append(" ORDER BY UID DESC LIMIT ? OFFSET ?");
@@ -59,7 +57,7 @@ public class AccountService {
         queryArgs.add(size);
         queryArgs.add((page - 1) * size);
 
-        List<AccountVO> data = db.query(sql.toString(), (rs, i) -> {
+        List<AccountVO> data = accounts.query(sql.toString(), (rs, i) -> {
             AccountVO vo = new AccountVO();
             vo.setUid(rs.getInt("UID"));
             vo.setAccountName(rs.getString("accountname"));
@@ -69,12 +67,12 @@ public class AccountService {
 
         List<AccountVO> result = new ArrayList<>();
         for (AccountVO vo : data) {
-            vo.setRoles(countRoles(conn, vo.getUid()));
+            vo.setRoles(countRoles(db, vo.getUid()));
             if (hasRoles && vo.getRoles() == 0) {
                 continue;
             }
             // 新建/外部导入的账号可能尚无 account_cargo 与 cash 行（源项目 gorm Take 未命中记 0，0 值语义）
-            List<Map<String, Object>> cargoRows = gameDb.taiwanCain(conn).queryForList(
+            List<Map<String, Object>> cargoRows = db.taiwanCain().queryForList(
                     "SELECT money, capacity FROM account_cargo WHERE m_id = ?", vo.getUid());
             if (cargoRows.isEmpty()) {
                 vo.setMoney(0);
@@ -84,9 +82,9 @@ public class AccountService {
                 vo.setMoney(((Number) cargo.getOrDefault("money", 0)).intValue());
                 vo.setCapacity(((Number) cargo.getOrDefault("capacity", 0)).intValue());
             }
-            vo.setCeraPoint(queryIntOr0(gameDb.taiwanBilling(conn),
+            vo.setCeraPoint(queryIntOr0(db.taiwanBilling(),
                     "SELECT cera_point FROM cash_cera_point WHERE account = ?", vo.getUid()));
-            vo.setCera(queryIntOr0(gameDb.taiwanBilling(conn),
+            vo.setCera(queryIntOr0(db.taiwanBilling(),
                     "SELECT cera FROM cash_cera WHERE account = ?", vo.getUid()));
             result.add(vo);
         }
@@ -99,10 +97,10 @@ public class AccountService {
         return resp;
     }
 
-    public void create(DbConnection conn, String accountName, String password, String qq, String operator,
+    public void create(GameDatabases db, String accountName, String password, String qq, String operator,
                        jakarta.servlet.http.HttpServletRequest request) {
-        JdbcTemplate db = gameDb.dTaiwan(conn);
-        Integer existing = queryInt(db, "SELECT UID FROM accounts WHERE accountname = ?", accountName);
+        JdbcTemplate accounts = db.dTaiwan();
+        Integer existing = queryInt(accounts, "SELECT UID FROM accounts WHERE accountname = ?", accountName);
         if (existing != null) {
             throw new IllegalArgumentException("账号已存在");
         }
@@ -111,87 +109,87 @@ public class AccountService {
         account.put("accountname", accountName);
         account.put("password", md5(password));
         account.put("qq", qq);
-        insertFillingRequired(db, "accounts", account);
-        int uid = queryInt(db, "SELECT UID FROM accounts WHERE accountname = ?", accountName);
+        insertFillingRequired(accounts, "accounts", account);
+        int uid = queryInt(accounts, "SELECT UID FROM accounts WHERE accountname = ?", accountName);
 
-        insertFillingRequired(db, "member_info", Map.of("m_id", uid, "user_id", uid));
-        insertFillingRequired(db, "member_white_account", Map.of("m_id", uid));
+        insertFillingRequired(accounts, "member_info", Map.of("m_id", uid, "user_id", uid));
+        insertFillingRequired(accounts, "member_white_account", Map.of("m_id", uid));
 
         String now = LocalDateTime.now().format(TS);
-        JdbcTemplate billing = gameDb.taiwanBilling(conn);
+        JdbcTemplate billing = db.taiwanBilling();
         insertFillingRequired(billing, "cash_cera", Map.of(
                 "account", uid, "cera", 1000, "mod_tran", 0, "mod_date", now, "reg_date", now));
         insertFillingRequired(billing, "cash_cera_point", Map.of(
                 "account", uid, "cera_point", 50, "mod_date", now, "reg_date", now));
-        insertFillingRequired(gameDb.taiwanCain2nd(conn), "member_avatar_coin", Map.of("m_id", uid));
-        insertFillingRequired(gameDb.taiwanLogin(conn), "member_login", Map.of("m_id", uid));
+        insertFillingRequired(db.taiwanCain2nd(), "member_avatar_coin", Map.of("m_id", uid));
+        insertFillingRequired(db.taiwanLogin(), "member_login", Map.of("m_id", uid));
 
-        logService.operateLog(conn.sourceKey(), operator, "创建账号", accountName + "(uid=" + uid + ")", request);
+        logService.operateLog(db.sourceKey(), operator, "创建账号", accountName + "(uid=" + uid + ")", request);
     }
 
-    public void update(DbConnection conn, int uid, String qq, String operator,
+    public void update(GameDatabases db, int uid, String qq, String operator,
                        jakarta.servlet.http.HttpServletRequest request) {
-        JdbcTemplate db = gameDb.dTaiwan(conn);
-        requireAccount(db, uid);
-        db.update("UPDATE accounts SET qq = ? WHERE UID = ?", qq, uid);
-        logService.operateLog(conn.sourceKey(), operator, "修改账号", "uid=" + uid, request);
+        JdbcTemplate accounts = db.dTaiwan();
+        requireAccount(accounts, uid);
+        accounts.update("UPDATE accounts SET qq = ? WHERE UID = ?", qq, uid);
+        logService.operateLog(db.sourceKey(), operator, "修改账号", "uid=" + uid, request);
     }
 
-    public void delete(DbConnection conn, int uid, String operator,
+    public void delete(GameDatabases db, int uid, String operator,
                        jakarta.servlet.http.HttpServletRequest request) {
-        JdbcTemplate db = gameDb.dTaiwan(conn);
-        requireAccount(db, uid);
-        if (countRoles(conn, uid) != 0) {
+        JdbcTemplate accounts = db.dTaiwan();
+        requireAccount(accounts, uid);
+        if (countRoles(db, uid) != 0) {
             throw new IllegalArgumentException("该账号存在角色，无法删除");
         }
-        db.update("DELETE FROM accounts WHERE UID = ?", uid);
-        db.update("DELETE FROM member_info WHERE m_id = ?", uid);
-        db.update("DELETE FROM member_white_account WHERE m_id = ?", uid);
-        gameDb.taiwanBilling(conn).update("DELETE FROM cash_cera WHERE account = ?", uid);
-        gameDb.taiwanBilling(conn).update("DELETE FROM cash_cera_point WHERE account = ?", uid);
-        gameDb.taiwanCain2nd(conn).update("DELETE FROM member_avatar_coin WHERE m_id = ?", uid);
-        gameDb.taiwanLogin(conn).update("DELETE FROM member_login WHERE m_id = ?", uid);
-        logService.operateLog(conn.sourceKey(), operator, "删除账号", "uid=" + uid, request);
+        accounts.update("DELETE FROM accounts WHERE UID = ?", uid);
+        accounts.update("DELETE FROM member_info WHERE m_id = ?", uid);
+        accounts.update("DELETE FROM member_white_account WHERE m_id = ?", uid);
+        db.taiwanBilling().update("DELETE FROM cash_cera WHERE account = ?", uid);
+        db.taiwanBilling().update("DELETE FROM cash_cera_point WHERE account = ?", uid);
+        db.taiwanCain2nd().update("DELETE FROM member_avatar_coin WHERE m_id = ?", uid);
+        db.taiwanLogin().update("DELETE FROM member_login WHERE m_id = ?", uid);
+        logService.operateLog(db.sourceKey(), operator, "删除账号", "uid=" + uid, request);
     }
 
-    public void changePassword(DbConnection conn, int uid, String password, String operator,
+    public void changePassword(GameDatabases db, int uid, String password, String operator,
                                jakarta.servlet.http.HttpServletRequest request) {
-        JdbcTemplate db = gameDb.dTaiwan(conn);
-        requireAccount(db, uid);
-        db.update("UPDATE accounts SET password = ? WHERE UID = ?", md5(password), uid);
-        logService.operateLog(conn.sourceKey(), operator, "修改密码", "uid=" + uid, request);
+        JdbcTemplate accounts = db.dTaiwan();
+        requireAccount(accounts, uid);
+        accounts.update("UPDATE accounts SET password = ? WHERE UID = ?", md5(password), uid);
+        logService.operateLog(db.sourceKey(), operator, "修改密码", "uid=" + uid, request);
     }
 
     /**
      * 充值（增量语义，ADR-0006）：option=cera → cash_cera.cera += amount；
      * option=cera_point → cash_cera_point.cera_point += amount。
      */
-    public void recharge(DbConnection conn, int uid, String option, int amount, String operator,
+    public void recharge(GameDatabases db, int uid, String option, int amount, String operator,
                          jakarta.servlet.http.HttpServletRequest request) {
-        requireAccount(gameDb.dTaiwan(conn), uid);
+        requireAccount(db.dTaiwan(), uid);
         int action;
         if ("cera".equals(option)) {
-            gameDb.taiwanBilling(conn).update("UPDATE cash_cera SET cera = cera + ? WHERE account = ?", amount, uid);
+            db.taiwanBilling().update("UPDATE cash_cera SET cera = cera + ? WHERE account = ?", amount, uid);
             action = PluginLogService.ACTION_RECHARGE_CERA;
         } else if ("cera_point".equals(option)) {
-            gameDb.taiwanBilling(conn).update("UPDATE cash_cera_point SET cera_point = cera_point + ? WHERE account = ?", amount, uid);
+            db.taiwanBilling().update("UPDATE cash_cera_point SET cera_point = cera_point + ? WHERE account = ?", amount, uid);
             action = PluginLogService.ACTION_RECHARGE_CERA_POINT;
         } else {
             throw new IllegalArgumentException("无效的充值类型: " + option);
         }
-        logService.rechargeLog(conn.sourceKey(), uid, action, amount, request);
-        logService.operateLog(conn.sourceKey(), operator, "充值", "uid=" + uid + ", " + option + " +" + amount, request);
+        logService.rechargeLog(db.sourceKey(), uid, action, amount, request);
+        logService.operateLog(db.sourceKey(), operator, "充值", "uid=" + uid + ", " + option + " +" + amount, request);
     }
 
     /** 重置创建角色次数限制 */
-    public void resetCreateCharac(DbConnection conn, int uid, String operator,
+    public void resetCreateCharac(GameDatabases db, int uid, String operator,
                                   jakarta.servlet.http.HttpServletRequest request) {
-        JdbcTemplate db = gameDb.dTaiwan(conn);
-        requireAccount(db, uid);
-        db.update("DELETE FROM limit_create_character WHERE m_id = ?", uid);
-        insertFillingRequired(db, "limit_create_character", Map.of(
+        JdbcTemplate accounts = db.dTaiwan();
+        requireAccount(accounts, uid);
+        accounts.update("DELETE FROM limit_create_character WHERE m_id = ?", uid);
+        insertFillingRequired(accounts, "limit_create_character", Map.of(
                 "m_id", uid, "count", 0, "last_access_time", LocalDateTime.now().format(TS)));
-        logService.operateLog(conn.sourceKey(), operator, "重置建角色", "uid=" + uid, request);
+        logService.operateLog(db.sourceKey(), operator, "重置建角色", "uid=" + uid, request);
     }
 
     /**
@@ -234,8 +232,8 @@ public class AccountService {
         };
     }
 
-    private long countRoles(DbConnection conn, int uid) {
-        Long n = gameDb.taiwanCain(conn).queryForObject(
+    private long countRoles(GameDatabases db, int uid) {
+        Long n = db.taiwanCain().queryForObject(
                 "SELECT COUNT(*) FROM charac_info WHERE m_id = ? AND delete_flag = 0", Long.class, uid);
         return n != null ? n : 0;
     }

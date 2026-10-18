@@ -2,9 +2,9 @@ package com.gameplatform.plugin.dnftw.controller;
 
 import com.gameplatform.common.result.Result;
 import com.gameplatform.plugin.dnftw.auction.AuctionService;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import com.gameplatform.plugin.dnftw.pvf.PvfDictionaryService;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.task.TaskService;
 import com.gameplatform.plugin.task.TaskSubmitRequest;
 import lombok.RequiredArgsConstructor;
@@ -26,15 +26,15 @@ import java.util.Map;
 public class PvfController {
 
     private final PvfDictionaryService dictionaryService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
     private final AuctionService auctionService;   // 复用 fetchPvf
     private final TaskService taskService;
 
     @GetMapping({"/instances/{instanceId}/pvf/status", "/profiles/{profileId}/pvf/status"})
     public Result<Map<String, Object>> status(@PathVariable(required = false) Long instanceId,
                                               @PathVariable(required = false) String profileId) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(dictionaryService.status(conn));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(dictionaryService.status(db));
     }
 
     /** 物品搜索（装备+道具合并；邮件/拍卖行选择器共用） */
@@ -43,8 +43,8 @@ public class PvfController {
                                                              @PathVariable(required = false) String profileId,
                                                              @RequestParam(required = false) String keyword,
                                                              @RequestParam(defaultValue = "20") int limit) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(dictionaryService.searchItems(conn, keyword, Math.min(limit, 100)));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(dictionaryService.searchItems(db, keyword, Math.min(limit, 100)));
     }
 
     /** 物品字典分页（字典管理页）：kind=equipment|stackable，keyword 按名称/ID 过滤 */
@@ -55,8 +55,8 @@ public class PvfController {
                                                                @RequestParam(required = false) String kind,
                                                                @RequestParam(defaultValue = "1") int page,
                                                                @RequestParam(defaultValue = "20") int size) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(dictionaryService.pageItems(conn, keyword, kind,
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(dictionaryService.pageItems(db, keyword, kind,
                 Math.max(1, page), Math.min(Math.max(1, size), 100)));
     }
 
@@ -65,8 +65,8 @@ public class PvfController {
                                               @PathVariable(required = false) String profileId,
                                               @RequestParam(required = false) String keyword,
                                               @RequestParam(defaultValue = "20") int limit) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(dictionaryService.searchQuests(conn, keyword, Math.min(limit, 100)));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(dictionaryService.searchQuests(db, keyword, Math.min(limit, 100)));
     }
 
     /** 实例源：自动从实例 ./data 拉取 Script.pvf 并提交导入任务 */

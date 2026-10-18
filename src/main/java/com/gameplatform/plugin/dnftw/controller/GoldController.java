@@ -1,8 +1,8 @@
 package com.gameplatform.plugin.dnftw.controller;
 
 import com.gameplatform.common.result.Result;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.dnftw.service.RoleService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,7 +26,7 @@ import java.util.Map;
 public class GoldController {
 
     private final RoleService roleService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
 
     @GetMapping({"/instances/{instanceId}/gold", "/profiles/{profileId}/gold"})
     public Result<Map<String, Object>> list(@PathVariable(required = false) Long instanceId,
@@ -34,7 +34,7 @@ public class GoldController {
                                             @RequestParam(required = false) String name,
                                             @RequestParam(defaultValue = "1") int page,
                                             @RequestParam(defaultValue = "20") int size) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(roleService.listGold(conn, name, page, size));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(roleService.listGold(db, name, page, size));
     }
 }

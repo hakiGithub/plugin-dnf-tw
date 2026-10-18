@@ -1,7 +1,7 @@
 package com.gameplatform.plugin.dnftw.schedule;
 
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.schedule.ScheduledTaskHandler;
 import com.gameplatform.plugin.task.TaskContext;
 import com.gameplatform.plugin.task.TaskPayload;
@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class BubbleGrantScheduleHandler implements ScheduledTaskHandler {
 
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
 
     @Override
     public String getKey() {
@@ -53,50 +53,25 @@ public class BubbleGrantScheduleHandler implements ScheduledTaskHandler {
             return TaskResult.failure("type 仅支持 cera | cera_point");
         }
 
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        ctx.log("泡点发放开始：连接源[" + displayNameOf(conn) + "] (" + conn.sourceKey()
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        ctx.log("泡点发放开始：连接源[" + db.displayName() + "] (" + db.sourceKey()
                 + "), " + typeName(type) + " +" + amount);
 
         String sql = "cera".equals(type)
                 ? "UPDATE cash_cera SET cera = cera + " + amount
                 : "UPDATE cash_cera_point SET cera_point = cera_point + " + amount;
-        int rows = gameDb.taiwanBilling(conn).update(sql);
+        int rows = db.taiwanBilling().update(sql);
 
-        ctx.log("发放完成：连接源[" + displayNameOf(conn) + "]，影响账号数=" + rows);
+        ctx.log("发放完成：连接源[" + db.displayName() + "]，影响账号数=" + rows);
         ctx.reportProgress(100, "发放完成");
         return TaskResult.success(java.util.Map.of(
-                "sourceKey", conn.sourceKey(),
-                "sourceName", displayNameOf(conn),
+                "sourceKey", db.sourceKey(),
+                "sourceName", db.displayName(),
                 "type", type,
                 "amount", amount,
                 "affectedRows", rows));
     }
-
-    private final com.gameplatform.plugin.dnftw.gamedb.GameDbManager gameDb;
-
-    /** sourceKey → 展示名：实例名 / 档案名；失败退回 sourceKey */
-    private String displayNameOf(DbConnection conn) {
-        try {
-            if (conn.sourceKey().startsWith("instance:")) {
-                Long id = Long.valueOf(conn.sourceKey().substring("instance:".length()));
-                var inst = instanceQueryService.getInstanceById(id);
-                return inst != null && inst.getInstanceName() != null ? inst.getInstanceName() : conn.sourceKey();
-            }
-            if (conn.sourceKey().startsWith("profile:")) {
-                String id = conn.sourceKey().substring("profile:".length());
-                var profile = profileService.get(id);
-                return profile != null && profile.getName() != null ? profile.getName() : conn.sourceKey();
-            }
-        } catch (Exception ignore) {
-            // 名称解析失败不影响发放
-        }
-        return conn.sourceKey();
-    }
-
     private String typeName(String type) {
         return "cera".equals(type) ? "D币" : "D点";
     }
-
-    private final com.gameplatform.plugin.service.InstanceQueryService instanceQueryService;
-    private final com.gameplatform.plugin.dnftw.service.DbProfileService profileService;
 }

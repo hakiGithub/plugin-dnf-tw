@@ -1,8 +1,8 @@
 package com.gameplatform.plugin.dnftw.task;
 
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import com.gameplatform.plugin.dnftw.pvf.PvfDictionaryService;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.task.TaskContext;
 import com.gameplatform.plugin.task.TaskHandler;
 import com.gameplatform.plugin.task.TaskPayload;
@@ -22,7 +22,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PvfImportTaskHandler implements TaskHandler {
 
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
     private final PvfDictionaryService dictionaryService;
 
     @Override
@@ -64,10 +64,10 @@ public class PvfImportTaskHandler implements TaskHandler {
         String profileId = payload.getString("profileId", null);
         String localPath = payload.getString("localPath");
 
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
         ctx.reportProgress(1, "开始解析 Script.pvf（" + new File(localPath).length() / 1024 / 1024 + " MB）");
         try {
-            Map<String, Integer> counts = dictionaryService.importAll(conn, localPath,
+            Map<String, Integer> counts = dictionaryService.importAll(db, localPath,
                     p -> {
                         if (ctx.isCancelled()) {
                             throw new RuntimeException("任务已取消");
@@ -75,7 +75,7 @@ public class PvfImportTaskHandler implements TaskHandler {
                         ctx.reportProgress(p, "导入进度 " + p + "%");
                     });
             ctx.reportProgress(100, "导入完成");
-            return TaskResult.success(Map.of("counts", counts, "sourceKey", conn.sourceKey()));
+            return TaskResult.success(Map.of("counts", counts, "sourceKey", db.sourceKey()));
         } finally {
             new File(localPath).delete();
         }

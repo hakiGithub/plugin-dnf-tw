@@ -1,7 +1,6 @@
 package com.gameplatform.plugin.dnftw.service;
 
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.gamedb.GameDbManager;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,7 +30,6 @@ public class RoleService {
     private static final Pattern CODE_PATTERN = Pattern.compile("\\[(.*?)]");
     private static final Pattern NAME_PATTERN = Pattern.compile(".*name:(.*)");
 
-    private final GameDbManager gameDb;
     private final PluginLogService logService;
 
     @Data
@@ -54,8 +52,8 @@ public class RoleService {
     }
 
     /** 账号下角色列表（角色名按 latin1 列存 UTF-8 原始字节约定读取，见术语表） */
-    public List<RoleVO> getRoles(DbConnection conn, int uid) {
-        Integer exists = queryInt(gameDb.dTaiwan(conn), "SELECT UID FROM accounts WHERE UID = ?", uid);
+    public List<RoleVO> getRoles(GameDatabases db, int uid) {
+        Integer exists = queryInt(db.dTaiwan(), "SELECT UID FROM accounts WHERE UID = ?", uid);
         if (exists == null) {
             throw new IllegalArgumentException("该账号不存在");
         }
@@ -65,7 +63,7 @@ public class RoleService {
         // CONVERT ... USING 表达式的结果仍会被 results 字符集二次转换成 '?'，二进制旁路可完全规避
         String sql = "SELECT m_id, charac_no, CAST(charac_name AS BINARY) AS charac_name, " +
                 "lev, create_time FROM charac_info WHERE m_id = ? AND delete_flag = 0";
-        List<RoleVO> result = gameDb.taiwanCain(conn).query(sql, (rs, i) -> {
+        List<RoleVO> result = db.taiwanCain().query(sql, (rs, i) -> {
             RoleVO vo = new RoleVO();
             vo.setMId(rs.getInt("m_id"));
             vo.setCharacNo(rs.getInt("charac_no"));
@@ -77,12 +75,12 @@ public class RoleService {
         }, uid);
 
         for (RoleVO vo : result) {
-            vo.setMoney(queryIntOr0(gameDb.taiwanCain2nd(conn),
+            vo.setMoney(queryIntOr0(db.taiwanCain2nd(),
                     "SELECT money FROM inventory WHERE charac_no = ?", vo.getCharacNo()));
-            vo.setQp(queryIntOr0(gameDb.taiwanCain(conn),
+            vo.setQp(queryIntOr0(db.taiwanCain(),
                     "SELECT qp FROM charac_quest_shop WHERE charac_no = ?", vo.getCharacNo()));
             Pvp pvp = new Pvp();
-            gameDb.taiwanCain(conn).query("SELECT win, pvp_grade, pvp_point FROM pvp_result WHERE charac_no = ?",
+            db.taiwanCain().query("SELECT win, pvp_grade, pvp_point FROM pvp_result WHERE charac_no = ?",
                     rs -> {
                         pvp.setWin(rs.getInt("win"));
                         pvp.setPvpGrade(rs.getInt("pvp_grade"));
@@ -97,8 +95,8 @@ public class RoleService {
      * 按角色名模糊搜索（跨账号）。字节级匹配（CAST AS BINARY LIKE），
      * 同时匹配"干净 UTF-8"与"双重编码"两种列内形态（游戏写入方式不确定，读取侧做同构修复）。
      */
-    public Map<String, Object> searchRoles(DbConnection conn, String name, int page, int size) {
-        JdbcTemplate db = gameDb.taiwanCain(conn);
+    public Map<String, Object> searchRoles(GameDatabases db, String name, int page, int size) {
+        JdbcTemplate cain = db.taiwanCain();
         String kw = repairMojibake(name.trim());
         String like = "%" + kw + "%";
         // 双重编码形态的字节：UTF8(latin1(UTF8(kw)))，与 repairMojibake 的解码方向互逆
@@ -107,13 +105,13 @@ public class RoleService {
                 " AND (CAST(charac_name AS BINARY) LIKE CAST(? AS BINARY)" +
                 " OR CAST(charac_name AS BINARY) LIKE CAST(? AS BINARY))";
 
-        Long total = db.queryForObject("SELECT COUNT(*) FROM charac_info" + where,
+        Long total = cain.queryForObject("SELECT COUNT(*) FROM charac_info" + where,
                 Long.class, like, likeDouble);
 
         String sql = "SELECT m_id, charac_no, CAST(charac_name AS BINARY) AS charac_name, " +
                 "lev, create_time FROM charac_info" + where +
                 " ORDER BY charac_no LIMIT ? OFFSET ?";
-        List<RoleVO> records = db.query(sql, (rs, i) -> {
+        List<RoleVO> records = cain.query(sql, (rs, i) -> {
             RoleVO vo = new RoleVO();
             vo.setMId(rs.getInt("m_id"));
             vo.setCharacNo(rs.getInt("charac_no"));
@@ -125,12 +123,12 @@ public class RoleService {
 
         // money/qp/pvp 逐角色补充（搜索结果按页限量，GM 工具并发低，无需批量优化）
         for (RoleVO vo : records) {
-            vo.setMoney(queryIntOr0(gameDb.taiwanCain2nd(conn),
+            vo.setMoney(queryIntOr0(db.taiwanCain2nd(),
                     "SELECT money FROM inventory WHERE charac_no = ?", vo.getCharacNo()));
-            vo.setQp(queryIntOr0(gameDb.taiwanCain(conn),
+            vo.setQp(queryIntOr0(db.taiwanCain(),
                     "SELECT qp FROM charac_quest_shop WHERE charac_no = ?", vo.getCharacNo()));
             Pvp pvp = new Pvp();
-            gameDb.taiwanCain(conn).query("SELECT win, pvp_grade, pvp_point FROM pvp_result WHERE charac_no = ?",
+            db.taiwanCain().query("SELECT win, pvp_grade, pvp_point FROM pvp_result WHERE charac_no = ?",
                     rs -> {
                         pvp.setWin(rs.getInt("win"));
                         pvp.setPvpGrade(rs.getInt("pvp_grade"));
@@ -147,18 +145,18 @@ public class RoleService {
         return resp;
     }
 
-    public void updateQp(DbConnection conn, int characNo, int qp, String operator,
+    public void updateQp(GameDatabases db, int characNo, int qp, String operator,
                          jakarta.servlet.http.HttpServletRequest request) {
-        gameDb.taiwanCain(conn).update("UPDATE charac_quest_shop SET qp = ? WHERE charac_no = ?", qp, characNo);
-        logService.operateLog(conn.sourceKey(), operator, "修改QP", "charac_no=" + characNo + ", qp=" + qp, request);
+        db.taiwanCain().update("UPDATE charac_quest_shop SET qp = ? WHERE charac_no = ?", qp, characNo);
+        logService.operateLog(db.sourceKey(), operator, "修改QP", "charac_no=" + characNo + ", qp=" + qp, request);
     }
 
-    public void updatePvp(DbConnection conn, int characNo, int win, int pvpGrade, int pvpPoint, String operator,
+    public void updatePvp(GameDatabases db, int characNo, int win, int pvpGrade, int pvpPoint, String operator,
                           jakarta.servlet.http.HttpServletRequest request) {
-        gameDb.taiwanCain(conn).update(
+        db.taiwanCain().update(
                 "UPDATE pvp_result SET win = ?, pvp_grade = ?, pvp_point = ? WHERE charac_no = ?",
                 win, pvpGrade, pvpPoint, characNo);
-        logService.operateLog(conn.sourceKey(), operator, "修改PVP",
+        logService.operateLog(db.sourceKey(), operator, "修改PVP",
                 "charac_no=" + characNo + ", win=" + win + ", grade=" + pvpGrade + ", point=" + pvpPoint, request);
     }
 
@@ -178,43 +176,43 @@ public class RoleService {
     }
 
     /** 发送 GM 邮件：letter + postal 双表（见术语表） */
-    public void sendEmail(DbConnection conn, int characNo, EmailReq email, String operator,
+    public void sendEmail(GameDatabases db, int characNo, EmailReq email, String operator,
                           jakarta.servlet.http.HttpServletRequest request) {
-        JdbcTemplate db = gameDb.taiwanCain2nd(conn);
-        requireRole(conn, characNo);
+        JdbcTemplate cain2nd = db.taiwanCain2nd();
+        requireRole(db, characNo);
 
-        db.update("INSERT INTO letter (charac_no, send_charac_no, send_charac_name, letter_text, stat) " +
+        cain2nd.update("INSERT INTO letter (charac_no, send_charac_no, send_charac_name, letter_text, stat) " +
                 "VALUES (?, 0, 'GM', 'Thanks!', 1)", characNo);
-        Integer letterId = queryInt(db,
+        Integer letterId = queryInt(cain2nd,
                 "SELECT letter_id FROM letter WHERE charac_no = ? ORDER BY letter_id DESC LIMIT 1", characNo);
 
         int amplifyOption = email.isAmplify() ? email.getAmplifyOption() : 0;
         int amplifyValue = email.isAmplify() ? email.getAmplifyValue() : 0;
 
-        db.update("INSERT INTO postal (occ_time, send_charac_no, send_charac_name, receive_charac_no, " +
+        cain2nd.update("INSERT INTO postal (occ_time, send_charac_no, send_charac_name, receive_charac_no, " +
                         "item_id, add_info, letter_id, seperate_upgrade, upgrade, amplify_option, amplify_value, gold, seal_flag) " +
                         "VALUES (?, 0, 'GAME MASTER', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 LocalDateTime.now().format(TS), characNo, email.getCode(), email.getNumber(), letterId,
                 email.getSeperateUpgrade(), email.getUpgrade(), amplifyOption, amplifyValue,
                 email.getGold(), email.isSealFlag());
 
-        logService.operateLog(conn.sourceKey(), operator, "发送邮件",
+        logService.operateLog(db.sourceKey(), operator, "发送邮件",
                 "charac_no=" + characNo + ", item=" + email.getCode() + "x" + email.getNumber()
                         + ", gold=" + email.getGold(), request);
     }
 
     // ==================== 角色任务 ====================
 
-    public List<Map<String, Object>> getTasks(DbConnection conn, int characNo) {
-        requireRole(conn, characNo);
-        return gameDb.taiwanCain(conn).queryForList(
+    public List<Map<String, Object>> getTasks(GameDatabases db, int characNo) {
+        requireRole(db, characNo);
+        return db.taiwanCain().queryForList(
                 "SELECT charac_no, play_1, play_1_trigger FROM new_charac_quest WHERE charac_no = ?", characNo);
     }
 
     /** 将所选 play_1 行的所有 play_N_trigger 置 0，使任务可重接 */
-    public void resetTasks(DbConnection conn, int characNo, List<Integer> ids, String operator,
+    public void resetTasks(GameDatabases db, int characNo, List<Integer> ids, String operator,
                            jakarta.servlet.http.HttpServletRequest request) {
-        requireRole(conn, characNo);
+        requireRole(db, characNo);
         if (ids == null || ids.isEmpty()) {
             throw new IllegalArgumentException("请选择任务");
         }
@@ -224,9 +222,9 @@ public class RoleService {
         }
         sql.append(" WHERE charac_no = ? AND play_1 = ?");
         for (int id : ids) {
-            gameDb.taiwanCain(conn).update(sql.toString(), characNo, id);
+            db.taiwanCain().update(sql.toString(), characNo, id);
         }
-        logService.operateLog(conn.sourceKey(), operator, "重置任务", "charac_no=" + characNo + ", ids=" + ids, request);
+        logService.operateLog(db.sourceKey(), operator, "重置任务", "charac_no=" + characNo + ", ids=" + ids, request);
     }
 
     // ==================== 物品代码（gold 字典） ====================
@@ -242,9 +240,9 @@ public class RoleService {
      * 列内字节形态随导入时会话编码而定（可能"双重编码"，与游戏写入同形态），
      * 读取侧 CAST AS BINARY + repairMojibake 统一修复显示，匹配侧双形态兼容。
      */
-    public Map<String, Object> listGold(DbConnection conn, String name, int page, int size) {
-        JdbcTemplate db = gameDb.taiwanCain2nd(conn);
-        ensureGoldTable(db);
+    public Map<String, Object> listGold(GameDatabases db, String name, int page, int size) {
+        JdbcTemplate cain2nd = db.taiwanCain2nd();
+        ensureGoldTable(cain2nd);
 
         StringBuilder where = new StringBuilder(" WHERE 1=1");
         List<Object> args = new ArrayList<>();
@@ -255,12 +253,12 @@ public class RoleService {
             args.add("%" + kw + "%");
             args.add("%" + latin1String(kw.getBytes(StandardCharsets.UTF_8)) + "%");
         }
-        Long total = db.queryForObject("SELECT COUNT(*) FROM gold" + where, Long.class, args.toArray());
+        Long total = cain2nd.queryForObject("SELECT COUNT(*) FROM gold" + where, Long.class, args.toArray());
 
         List<Object> queryArgs = new ArrayList<>(args);
         queryArgs.add(size);
         queryArgs.add((page - 1) * size);
-        List<GoldItem> items = db.query(
+        List<GoldItem> items = cain2nd.query(
                 "SELECT code, CAST(name AS BINARY) AS name FROM gold" + where + " ORDER BY code LIMIT ? OFFSET ?",
                 (rs, i) -> {
                     GoldItem g = new GoldItem();
@@ -440,8 +438,8 @@ public class RoleService {
         return repaired.indexOf('\uFFFD') >= 0 ? s : repaired;
     }
 
-    private void requireRole(DbConnection conn, int characNo) {
-        Integer exists = queryInt(gameDb.taiwanCain(conn),
+    private void requireRole(GameDatabases db, int characNo) {
+        Integer exists = queryInt(db.taiwanCain(),
                 "SELECT charac_no FROM charac_info WHERE charac_no = ?", characNo);
         if (exists == null) {
             throw new IllegalArgumentException("角色不存在");

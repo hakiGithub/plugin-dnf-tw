@@ -1,9 +1,9 @@
 package com.gameplatform.plugin.dnftw.controller;
 
 import com.gameplatform.common.result.Result;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import com.gameplatform.plugin.dnftw.service.AccountService;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -17,7 +17,7 @@ import java.util.Map;
 
 /**
  * 账号管理。多实例路由（ADR-0003）：/instances/{instanceId}/... 与 /profiles/{profileId}/... 同构，
- * 二选一传入，由 {@link DbConnectionResolver} 按优先级链解析（档案接管 > 自动解析）。
+ * 二选一传入，由 ConnectionSources 按优先级链解析（档案接管 > 自动解析）。
  * <p>
  * 注册约定（PluginSpringContextFactory）：类级只取 value()[0] 且仅对类级去 /api 前缀，
  * 故双源路由必须放方法级相对路径。
@@ -29,7 +29,7 @@ import java.util.Map;
 public class AccountController {
 
     private final AccountService accountService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
     private final com.gameplatform.plugin.dnftw.service.RoleService roleService;
 
     @GetMapping({"/instances/{instanceId}/accounts", "/profiles/{profileId}/accounts"})
@@ -39,16 +39,16 @@ public class AccountController {
                                             @RequestParam(defaultValue = "false") boolean hasRoles,
                                             @RequestParam(defaultValue = "1") int page,
                                             @RequestParam(defaultValue = "20") int size) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(accountService.list(conn, uid, hasRoles, page, size));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(accountService.list(db, uid, hasRoles, page, size));
     }
 
     @PostMapping({"/instances/{instanceId}/accounts", "/profiles/{profileId}/accounts"})
     public Result<Void> create(@PathVariable(required = false) Long instanceId,
                                @PathVariable(required = false) String profileId,
                                @Valid @RequestBody CreateAccountDTO dto, HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        accountService.create(conn, dto.getAccountName(), dto.getPassword(), dto.getQq(),
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        accountService.create(db, dto.getAccountName(), dto.getPassword(), dto.getQq(),
                 operator(request), request);
         return Result.success();
     }
@@ -58,8 +58,8 @@ public class AccountController {
                                @PathVariable(required = false) String profileId,
                                @PathVariable int uid, @RequestBody UpdateAccountDTO dto,
                                HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        accountService.update(conn, uid, dto.getQq(), operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        accountService.update(db, uid, dto.getQq(), operator(request), request);
         return Result.success();
     }
 
@@ -67,8 +67,8 @@ public class AccountController {
     public Result<Void> delete(@PathVariable(required = false) Long instanceId,
                                @PathVariable(required = false) String profileId,
                                @PathVariable int uid, HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        accountService.delete(conn, uid, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        accountService.delete(db, uid, operator(request), request);
         return Result.success();
     }
 
@@ -81,8 +81,8 @@ public class AccountController {
         if (!dto.getPassword().equals(dto.getCheckPassword())) {
             return Result.fail("两次输入的密码不一致");
         }
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        accountService.changePassword(conn, uid, dto.getPassword(), operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        accountService.changePassword(db, uid, dto.getPassword(), operator(request), request);
         return Result.success();
     }
 
@@ -93,8 +93,8 @@ public class AccountController {
                                  @PathVariable(required = false) String profileId,
                                  @PathVariable int uid, @Valid @RequestBody RechargeDTO dto,
                                  HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        accountService.recharge(conn, uid, dto.getCeraOption(), dto.getAmount(), operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        accountService.recharge(db, uid, dto.getCeraOption(), dto.getAmount(), operator(request), request);
         return Result.success();
     }
 
@@ -103,8 +103,8 @@ public class AccountController {
     public Result<Void> resetCreateCharac(@PathVariable(required = false) Long instanceId,
                                           @PathVariable(required = false) String profileId,
                                           @PathVariable int uid, HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        accountService.resetCreateCharac(conn, uid, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        accountService.resetCreateCharac(db, uid, operator(request), request);
         return Result.success();
     }
 
@@ -113,8 +113,8 @@ public class AccountController {
     public Result<?> roles(@PathVariable(required = false) Long instanceId,
                            @PathVariable(required = false) String profileId,
                            @PathVariable int uid) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(roleService.getRoles(conn, uid));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(roleService.getRoles(db, uid));
     }
 
     private String operator(HttpServletRequest request) {

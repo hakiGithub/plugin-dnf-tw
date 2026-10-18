@@ -1,8 +1,8 @@
 package com.gameplatform.plugin.dnftw.controller;
 
 import com.gameplatform.common.result.Result;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.dnftw.service.RoleService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -29,7 +29,7 @@ public class RoleController {
 
     private final RoleService roleService;
     private final com.gameplatform.plugin.dnftw.service.QuestItemService questItemService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
 
     /** 按角色名模糊搜索（跨账号，分页）。路径与 /roles/{characNo} 不冲突（无尾段） */
     @GetMapping({"/instances/{instanceId}/roles", "/profiles/{profileId}/roles"})
@@ -38,16 +38,16 @@ public class RoleController {
                                               @RequestParam String name,
                                               @RequestParam(defaultValue = "1") int page,
                                               @RequestParam(defaultValue = "20") int size) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(roleService.searchRoles(conn, name.trim(), page, size));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(roleService.searchRoles(db, name.trim(), page, size));
     }
 
     @GetMapping({"/instances/{instanceId}/roles/{characNo}", "/profiles/{profileId}/roles/{characNo}"})
     public Result<List<RoleService.RoleVO>> get(@PathVariable(required = false) Long instanceId,
                                                 @PathVariable(required = false) String profileId,
                                                 @PathVariable int characNo) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(roleService.getRoles(conn, characNo).stream()
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(roleService.getRoles(db, characNo).stream()
                 .filter(r -> r.getCharacNo() == characNo)
                 .toList());
     }
@@ -58,8 +58,8 @@ public class RoleController {
                                  @PathVariable(required = false) String profileId,
                                  @PathVariable int characNo, @RequestBody UpdateQpDTO dto,
                                  HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        roleService.updateQp(conn, characNo, dto.getQp(), operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        roleService.updateQp(db, characNo, dto.getQp(), operator(request), request);
         return Result.success();
     }
 
@@ -69,8 +69,8 @@ public class RoleController {
                                   @PathVariable(required = false) String profileId,
                                   @PathVariable int characNo, @Valid @RequestBody UpdatePvpDTO dto,
                                   HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        roleService.updatePvp(conn, characNo, dto.getWin(), dto.getPvpGrade(), dto.getPvpPoint(),
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        roleService.updatePvp(db, characNo, dto.getWin(), dto.getPvpGrade(), dto.getPvpPoint(),
                 operator(request), request);
         return Result.success();
     }
@@ -81,8 +81,8 @@ public class RoleController {
                                   @PathVariable(required = false) String profileId,
                                   @PathVariable int characNo, @Valid @RequestBody RoleService.EmailReq dto,
                                   HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        roleService.sendEmail(conn, characNo, dto, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        roleService.sendEmail(db, characNo, dto, operator(request), request);
         return Result.success();
     }
 
@@ -91,8 +91,8 @@ public class RoleController {
     public Result<List<Map<String, Object>>> tasks(@PathVariable(required = false) Long instanceId,
                                                    @PathVariable(required = false) String profileId,
                                                    @PathVariable int characNo) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(roleService.getTasks(conn, characNo));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(roleService.getTasks(db, characNo));
     }
 
     /** 道具型任务补偿：按 quests 字典自动把所需道具以 GM 邮件发给角色 */
@@ -102,8 +102,8 @@ public class RoleController {
                                      @PathVariable(required = false) String profileId,
                                      @PathVariable int characNo, @PathVariable int questIndex,
                                      HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(questItemService.grantItems(conn, characNo, questIndex,
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(questItemService.grantItems(db, characNo, questIndex,
                 operator(request), request));
     }
 
@@ -113,8 +113,8 @@ public class RoleController {
                                    @PathVariable(required = false) String profileId,
                                    @PathVariable int characNo, @RequestBody ResetTasksDTO dto,
                                    HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        roleService.resetTasks(conn, characNo, dto.getIds(), operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        roleService.resetTasks(db, characNo, dto.getIds(), operator(request), request);
         return Result.success();
     }
 

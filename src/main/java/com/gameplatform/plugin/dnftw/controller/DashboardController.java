@@ -1,10 +1,9 @@
 package com.gameplatform.plugin.dnftw.controller;
 
 import com.gameplatform.common.result.Result;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.gamedb.GameDbManager;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import com.gameplatform.plugin.dnftw.service.DashboardService;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,8 +28,7 @@ import java.util.Map;
 public class DashboardController {
 
     private final DashboardService dashboardService;
-    private final DbConnectionResolver connectionResolver;
-    private final GameDbManager gameDb;
+    private final ConnectionSources connectionSources;
 
     /** 多实例聚合总览：全部 dnf_tw 实例（接管感知）+ 未关联实例的档案 */
     @GetMapping("/dashboard/overview")
@@ -42,36 +40,36 @@ public class DashboardController {
             "/profiles/{profileId}/dashboard/stat/count"})
     public Result<DashboardService.StatCount> statCount(@PathVariable(required = false) Long instanceId,
                                                         @PathVariable(required = false) String profileId) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(dashboardService.statCount(conn));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(dashboardService.statCount(db));
     }
 
     @GetMapping({"/instances/{instanceId}/dashboard/stat/top5",
             "/profiles/{profileId}/dashboard/stat/top5"})
     public Result<Map<String, Object>> top5(@PathVariable(required = false) Long instanceId,
                                             @PathVariable(required = false) String profileId) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(dashboardService.top5(conn));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(dashboardService.top5(db));
     }
 
     @GetMapping({"/instances/{instanceId}/dashboard/stat/chart",
             "/profiles/{profileId}/dashboard/stat/chart"})
     public Result<DashboardService.Chart> chart(@PathVariable(required = false) Long instanceId,
                                                 @PathVariable(required = false) String profileId) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(dashboardService.chart(conn));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(dashboardService.chart(db));
     }
 
     @GetMapping({"/instances/{instanceId}/dashboard/health",
             "/profiles/{profileId}/dashboard/health"})
     public Result<Map<String, Object>> health(@PathVariable(required = false) Long instanceId,
                                               @PathVariable(required = false) String profileId) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        boolean ok = gameDb.healthCheck(conn);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        boolean ok = db.healthCheck();
         if (!ok) {
             // 失败强制重建一次再测（隧道断开自愈路径）
-            gameDb.rebuild(conn);
-            ok = gameDb.healthCheck(conn);
+            db.rebuild();
+            ok = db.healthCheck();
         }
         return Result.success(Map.of("gameDbConnected", ok));
     }

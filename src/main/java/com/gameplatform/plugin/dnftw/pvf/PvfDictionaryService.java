@@ -1,7 +1,6 @@
 package com.gameplatform.plugin.dnftw.pvf;
 
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.gamedb.GameDbManager;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,31 +20,24 @@ import java.util.function.IntConsumer;
 @RequiredArgsConstructor
 public class PvfDictionaryService {
 
-    private final GameDbManager gameDb;
-
-    /** gm_tool 库独立于五库，按连接参数另建 JdbcTemplate（同服务器） */
-    private JdbcTemplate toolDb(DbConnection conn) {
-        return gameDb.database(conn, "dnf_gm_tool");
-    }
-
-    public void ensureSchema(DbConnection conn) {
+    public void ensureSchema(GameDatabases db) {
         // 先建库（连接池按库名初始化，库不存在会直接失败）
-        gameDb.database(conn, "information_schema")
+        db.database("information_schema")
                 .execute("CREATE DATABASE IF NOT EXISTS dnf_gm_tool DEFAULT CHARSET utf8");
-        JdbcTemplate db = toolDb(conn);
-        db.execute("CREATE TABLE IF NOT EXISTS dungeons (" +
+        JdbcTemplate toolDb = db.database("dnf_gm_tool");
+        toolDb.execute("CREATE TABLE IF NOT EXISTS dungeons (" +
                 "id INT AUTO_INCREMENT PRIMARY KEY, item_id INT NOT NULL, item_name VARCHAR(128) NULL, " +
                 "KEY idx_item (item_id))");
-        db.execute("CREATE TABLE IF NOT EXISTS stackables (" +
+        toolDb.execute("CREATE TABLE IF NOT EXISTS stackables (" +
                 "id INT AUTO_INCREMENT PRIMARY KEY, item_id INT NOT NULL, item_name VARCHAR(128) NULL, " +
                 "npk_path VARCHAR(255) NULL, frame_no INT NULL, KEY idx_item (item_id))");
-        db.execute("CREATE TABLE IF NOT EXISTS equipments (" +
+        toolDb.execute("CREATE TABLE IF NOT EXISTS equipments (" +
                 "id INT AUTO_INCREMENT PRIMARY KEY, item_id INT NOT NULL, item_name VARCHAR(128) NULL, " +
                 "npk_path VARCHAR(255) NULL, frame_no INT NULL, KEY idx_item (item_id))");
-        db.execute("CREATE TABLE IF NOT EXISTS job_tree (" +
+        toolDb.execute("CREATE TABLE IF NOT EXISTS job_tree (" +
                 "id INT AUTO_INCREMENT PRIMARY KEY, job_id INT NOT NULL, job_name VARCHAR(64) NULL, " +
                 "parent_id VARCHAR(36) NOT NULL DEFAULT 'root')");
-        db.execute("CREATE TABLE IF NOT EXISTS quests (" +
+        toolDb.execute("CREATE TABLE IF NOT EXISTS quests (" +
                 "id INT AUTO_INCREMENT PRIMARY KEY, quest_index INT NOT NULL, grade VARCHAR(16) NULL, " +
                 "quest_name VARCHAR(255) NULL, quest_type VARCHAR(32) NULL, " +
                 "quest_items VARCHAR(1024) NULL, quest_items_description VARCHAR(1024) NULL, " +
@@ -53,21 +45,21 @@ public class PvfDictionaryService {
     }
 
     /** 全量导入。progress：0-100 */
-    public Map<String, Integer> importAll(DbConnection conn, String pvfPath, IntConsumer progress)
+    public Map<String, Integer> importAll(GameDatabases db, String pvfPath, IntConsumer progress)
             throws Exception {
         Map<String, Integer> counts = new HashMap<>();
-        ensureSchema(conn);
+        ensureSchema(db);
         try (PvfParser pvf = new PvfParser(pvfPath)) {
-            JdbcTemplate db = toolDb(conn);
+            JdbcTemplate toolDb = db.database("dnf_gm_tool");
 
-            counts.put("dungeons", importDungeons(db, pvf));
+            counts.put("dungeons", importDungeons(toolDb, pvf));
             progress.accept(20);
-            counts.put("stackables", importStackables(db, pvf, p -> progress.accept(20 + p * 30 / 100)));
+            counts.put("stackables", importStackables(toolDb, pvf, p -> progress.accept(20 + p * 30 / 100)));
             progress.accept(50);
-            counts.put("equipments", importEquipments(db, pvf, p -> progress.accept(50 + p * 40 / 100)));
+            counts.put("equipments", importEquipments(toolDb, pvf, p -> progress.accept(50 + p * 40 / 100)));
             progress.accept(90);
-            counts.put("job_tree", importJobTree(db, pvf));
-            counts.put("quests", importQuests(db, pvf));
+            counts.put("job_tree", importJobTree(toolDb, pvf));
+            counts.put("quests", importQuests(toolDb, pvf));
             progress.accept(100);
         }
         return counts;
@@ -247,12 +239,12 @@ public class PvfDictionaryService {
     }
 
     /** 物品搜索（装备+道具合并），邮件/拍卖行选择器共用（轻量，无分页） */
-    public List<DictItem> searchItems(DbConnection conn, String keyword, int limit) {
+    public List<DictItem> searchItems(GameDatabases db, String keyword, int limit) {
         String like = like(keyword);
-        List<DictItem> out = new ArrayList<>(toolDb(conn).query(
+        List<DictItem> out = new ArrayList<>(db.database("dnf_gm_tool").query(
                 "SELECT item_id, item_name FROM stackables WHERE item_name LIKE ? ORDER BY item_id LIMIT ?",
                 (rs, i) -> item(rs.getInt(1), rs.getString(2), "stackable"), like, limit));
-        out.addAll(toolDb(conn).query(
+        out.addAll(db.database("dnf_gm_tool").query(
                 "SELECT item_id, item_name FROM equipments WHERE item_name LIKE ? ORDER BY item_id LIMIT ?",
                 (rs, i) -> item(rs.getInt(1), rs.getString(2), "equipment"), like, limit));
         return out;
@@ -272,20 +264,20 @@ public class PvfDictionaryService {
     }
 
     /** 物品字典分页（字典管理页）：kind 可选过滤 equipment/stackable */
-    public DictItemPage pageItems(DbConnection conn, String keyword, String kind,
+    public DictItemPage pageItems(GameDatabases db, String keyword, String kind,
                                   int page, int size) {
         DictItemPage resp = new DictItemPage();
         resp.setPage(page);
         resp.setSize(size);
         String like = like(keyword);
         String table = "equipment".equals(kind) ? "equipments" : "stackables";
-        JdbcTemplate db = toolDb(conn);
-        Long total = db.queryForObject(
+        JdbcTemplate toolDb = db.database("dnf_gm_tool");
+        Long total = toolDb.queryForObject(
                 "SELECT COUNT(*) FROM " + table + " WHERE item_name LIKE ? OR CAST(item_id AS CHAR) LIKE ?",
                 Long.class, like, like);
         resp.setTotal(total != null ? total : 0);
         if (resp.getTotal() > 0) {
-            resp.setRecords(db.query(
+            resp.setRecords(toolDb.query(
                     "SELECT item_id, item_name FROM " + table +
                             " WHERE item_name LIKE ? OR CAST(item_id AS CHAR) LIKE ? ORDER BY item_id LIMIT ? OFFSET ?",
                     (rs, i) -> {
@@ -299,17 +291,17 @@ public class PvfDictionaryService {
         return resp;
     }
 
-    public Map<String, Object> status(DbConnection conn) {
+    public Map<String, Object> status(GameDatabases db) {
         try {
-            ensureSchema(conn);
+            ensureSchema(db);
         } catch (Exception ignore) {
             // 库创建失败（如无建库权限）时继续尝试计数，失败记 -1
         }
-        JdbcTemplate db = toolDb(conn);
+        JdbcTemplate toolDb = db.database("dnf_gm_tool");
         Map<String, Object> resp = new HashMap<>();
         for (String t : new String[]{"dungeons", "stackables", "equipments", "job_tree", "quests"}) {
             try {
-                resp.put(t, db.queryForObject("SELECT COUNT(*) FROM " + t, Long.class));
+                resp.put(t, toolDb.queryForObject("SELECT COUNT(*) FROM " + t, Long.class));
             } catch (Exception e) {
                 resp.put(t, -1L); // 表不存在
             }
@@ -318,9 +310,9 @@ public class PvfDictionaryService {
     }
 
     /** 任务字典（道具型任务完成用） */
-    public Map<String, Object> searchQuests(DbConnection conn, String keyword, int limit) {
+    public Map<String, Object> searchQuests(GameDatabases db, String keyword, int limit) {
         String like = "%" + (keyword == null ? "" : keyword) + "%";
-        List<Map<String, Object>> records = toolDb(conn).query(
+        List<Map<String, Object>> records = db.database("dnf_gm_tool").query(
                 "SELECT quest_index, quest_name, quest_type, quest_items FROM quests " +
                         "WHERE quest_name LIKE ? OR quest_index LIKE ? ORDER BY quest_index LIMIT ?",
                 (rs, i) -> {
@@ -338,8 +330,8 @@ public class PvfDictionaryService {
     }
 
     /** 取某任务所需道具清单（"id-count@..."），无字典或任务无道具返回空 */
-    public List<int[]> questItems(DbConnection conn, int questIndex) {
-        List<String> items = toolDb(conn).query(
+    public List<int[]> questItems(GameDatabases db, int questIndex) {
+        List<String> items = db.database("dnf_gm_tool").query(
                 "SELECT quest_items FROM quests WHERE quest_index = ?", (rs, i) -> rs.getString(1), questIndex);
         List<int[]> out = new ArrayList<>();
         if (items.isEmpty() || items.get(0) == null || items.get(0).isBlank()) {

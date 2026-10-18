@@ -1,8 +1,8 @@
 package com.gameplatform.plugin.dnftw.controller;
 
 import com.gameplatform.common.result.Result;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.dnftw.service.OnlineService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +20,7 @@ import java.util.Map;
 public class OnlineController {
 
     private final OnlineService onlineService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
 
     @GetMapping({"/instances/{instanceId}/online", "/profiles/{profileId}/online"})
     public Result<Map<String, Object>> list(@PathVariable(required = false) Long instanceId,
@@ -30,16 +30,16 @@ public class OnlineController {
                                             @RequestParam(defaultValue = "false") boolean onlyOnline,
                                             @RequestParam(defaultValue = "1") int page,
                                             @RequestParam(defaultValue = "20") int size) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(onlineService.list(conn, accountName, characName, onlyOnline, page, size));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(onlineService.list(db, accountName, characName, onlyOnline, page, size));
     }
 
     @GetMapping({"/instances/{instanceId}/accounts/{uid}/punish", "/profiles/{profileId}/accounts/{uid}/punish"})
     public Result<List<OnlineService.PunishVO>> punishList(@PathVariable(required = false) Long instanceId,
                                                            @PathVariable(required = false) String profileId,
                                                            @PathVariable int uid) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(onlineService.punishList(conn, uid));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(onlineService.punishList(db, uid));
     }
 
     @PostMapping({"/instances/{instanceId}/accounts/{uid}/punish", "/profiles/{profileId}/accounts/{uid}/punish"})
@@ -47,8 +47,8 @@ public class OnlineController {
                                @PathVariable(required = false) String profileId,
                                @PathVariable int uid, @RequestParam int days,
                                HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        onlineService.punish(conn, uid, days, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        onlineService.punish(db, uid, days, operator(request), request);
         return Result.success();
     }
 
@@ -56,8 +56,8 @@ public class OnlineController {
     public Result<Void> unpunish(@PathVariable(required = false) Long instanceId,
                                  @PathVariable(required = false) String profileId,
                                  @PathVariable int uid, HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        onlineService.unpunish(conn, uid, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        onlineService.unpunish(db, uid, operator(request), request);
         return Result.success();
     }
 

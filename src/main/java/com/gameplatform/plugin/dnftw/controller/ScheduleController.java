@@ -2,8 +2,8 @@ package com.gameplatform.plugin.dnftw.controller;
 
 import com.gameplatform.common.result.PageResult;
 import com.gameplatform.common.result.Result;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.schedule.ScheduleCreateRequest;
 import com.gameplatform.plugin.schedule.ScheduleQuery;
 import com.gameplatform.plugin.schedule.ScheduleService;
@@ -29,7 +29,7 @@ import java.util.Map;
 public class ScheduleController {
 
     private final ScheduleService scheduleService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
 
     /** 创建泡点计划：间隔分钟 → cron，绑定当前连接源（instanceId/profileId 进 payload） */
     @PostMapping({"/instances/{instanceId}/schedule/bubble", "/profiles/{profileId}/schedule/bubble"})
@@ -43,7 +43,7 @@ public class ScheduleController {
             return Result.fail("间隔分钟必须在 [1, 1440]");
         }
         // 先验证连接源可解析，防止创建出必然失败的计划
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("type", dto.getType());
@@ -67,7 +67,7 @@ public class ScheduleController {
                 .build());
         Map<String, Object> resp = new HashMap<>();
         resp.put("id", id);
-        resp.put("sourceKey", conn.sourceKey());
+        resp.put("sourceKey", db.sourceKey());
         return Result.success(resp);
     }
 

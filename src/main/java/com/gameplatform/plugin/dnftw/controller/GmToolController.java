@@ -1,8 +1,8 @@
 package com.gameplatform.plugin.dnftw.controller;
 
 import com.gameplatform.common.result.Result;
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.dnftw.service.GmToolService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -25,7 +25,7 @@ import java.util.Map;
 public class GmToolController {
 
     private final GmToolService gmToolService;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
 
     /** 角色资源充值（增量）。type: gold|sp|tp|qp|win|pvp_point */
     @PostMapping({"/instances/{instanceId}/gm/roles/{characNo}/grant",
@@ -34,8 +34,8 @@ public class GmToolController {
                               @PathVariable(required = false) String profileId,
                               @PathVariable int characNo, @Valid @RequestBody GrantDTO dto,
                               HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        gmToolService.grant(conn, characNo, dto.getType(), dto.getAmount(), operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        gmToolService.grant(db, characNo, dto.getType(), dto.getAmount(), operator(request), request);
         return Result.success();
     }
 
@@ -46,8 +46,8 @@ public class GmToolController {
                               @PathVariable(required = false) String profileId,
                               @PathVariable int characNo, @Valid @RequestBody BoostDTO dto,
                               HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        gmToolService.boost(conn, characNo, dto.getItem(), operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        gmToolService.boost(db, characNo, dto.getItem(), operator(request), request);
         return Result.success();
     }
 
@@ -58,8 +58,8 @@ public class GmToolController {
                                   @PathVariable(required = false) String profileId,
                                   @PathVariable int characNo, @Valid @RequestBody JobDTO dto,
                                   HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        gmToolService.changeJob(conn, characNo, dto.getJob(), dto.getGrowType(), operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        gmToolService.changeJob(db, characNo, dto.getJob(), dto.getGrowType(), operator(request), request);
         return Result.success();
     }
 
@@ -69,8 +69,8 @@ public class GmToolController {
     public Result<Map<String, Object>> hell(@PathVariable(required = false) Long instanceId,
                                             @PathVariable(required = false) String profileId,
                                             @PathVariable int uid, HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        int n = gmToolService.hellDungeon(conn, uid, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        int n = gmToolService.hellDungeon(db, uid, operator(request), request);
         return Result.success(Map.of("upgraded", n));
     }
 
@@ -81,8 +81,8 @@ public class GmToolController {
                               @PathVariable(required = false) String profileId,
                               @PathVariable int characNo, @Valid @RequestBody ClearDTO dto,
                               HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        gmToolService.clear(conn, characNo, dto.getTarget(), operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        gmToolService.clear(db, characNo, dto.getTarget(), operator(request), request);
         return Result.success();
     }
 
@@ -93,8 +93,8 @@ public class GmToolController {
                                       @PathVariable(required = false) String profileId,
                                       @PathVariable int characNo, @RequestParam boolean delete,
                                       HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        gmToolService.setDeleteFlag(conn, characNo, delete, operator(request), request);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        gmToolService.setDeleteFlag(db, characNo, delete, operator(request), request);
         return Result.success();
     }
 
@@ -103,8 +103,8 @@ public class GmToolController {
     public Result<Map<String, Object>> releaseNames(@PathVariable(required = false) Long instanceId,
                                                     @PathVariable(required = false) String profileId,
                                                     HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
-        return Result.success(Map.of("affected", gmToolService.releaseNames(conn, operator(request), request)));
+        GameDatabases db = connectionSources.open(instanceId, profileId);
+        return Result.success(Map.of("affected", gmToolService.releaseNames(db, operator(request), request)));
     }
 
     /** 全局解除建角色限制 */
@@ -113,9 +113,9 @@ public class GmToolController {
     public Result<Map<String, Object>> resetCreateLimit(@PathVariable(required = false) Long instanceId,
                                                         @PathVariable(required = false) String profileId,
                                                         HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
         return Result.success(Map.of("affected",
-                gmToolService.resetCreateLimitGlobal(conn, operator(request), request)));
+                gmToolService.resetCreateLimitGlobal(db, operator(request), request)));
     }
 
     /** 邮件软删：带 characNo 删该角色，不带则全服（软删，ADR-0007） */
@@ -125,9 +125,9 @@ public class GmToolController {
                                                        @PathVariable(required = false) String profileId,
                                                        @RequestParam(required = false) Integer characNo,
                                                        HttpServletRequest request) {
-        DbConnection conn = connectionResolver.resolve(instanceId, profileId);
+        GameDatabases db = connectionSources.open(instanceId, profileId);
         return Result.success(Map.of("affected",
-                gmToolService.softDeleteEmail(conn, characNo, operator(request), request)));
+                gmToolService.softDeleteEmail(db, characNo, operator(request), request)));
     }
 
     private String operator(HttpServletRequest request) {

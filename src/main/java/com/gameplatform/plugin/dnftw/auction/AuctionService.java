@@ -1,8 +1,7 @@
 package com.gameplatform.plugin.dnftw.auction;
 
-import com.gameplatform.plugin.dnftw.gamedb.DbConnection;
-import com.gameplatform.plugin.dnftw.gamedb.GameDbManager;
-import com.gameplatform.plugin.dnftw.service.DbConnectionResolver;
+import com.gameplatform.plugin.dnftw.gamedb.GameDatabases;
+import com.gameplatform.plugin.dnftw.gamedb.ConnectionSources;
 import com.gameplatform.plugin.dnftw.service.PluginLogService;
 import com.gameplatform.plugin.extension.ExtensionClient;
 import com.gameplatform.plugin.extension.ListOptions;
@@ -37,8 +36,7 @@ public class AuctionService {
     private static final int DEPOSIT = 10_000;   // 上架押金
     private static final double FEE_RATE = 0.03; // 手续费 3%
 
-    private final GameDbManager gameDb;
-    private final DbConnectionResolver connectionResolver;
+    private final ConnectionSources connectionSources;
     private final ExtensionClient extensionClient;
     private final InstanceQueryService instanceQueryService;
     private final FileAccessService fileAccessService;
@@ -127,10 +125,10 @@ public class AuctionService {
 
     // ==================== frida 表初始化（源脚本 init 逻辑） ====================
 
-    public void initTables(DbConnection conn) {
-        JdbcTemplate server = gameDb.database(conn, "information_schema");
+    public void initTables(GameDatabases db) {
+        JdbcTemplate server = db.database("information_schema");
         server.execute("CREATE DATABASE IF NOT EXISTS frida DEFAULT CHARSET utf8");
-        JdbcTemplate frida = gameDb.database(conn, "frida");
+        JdbcTemplate frida = db.database("frida");
         frida.execute("""
                 CREATE TABLE IF NOT EXISTS pending_mail (
                   id int AUTO_INCREMENT PRIMARY KEY,
@@ -176,8 +174,8 @@ public class AuctionService {
     }
 
     /** 白名单分页 + keyword（cname/item_id 过滤） */
-    public Map<String, Object> whitelistPage(DbConnection conn, String keyword, int page, int size) {
-        initTables(conn);
+    public Map<String, Object> whitelistPage(GameDatabases db, String keyword, int page, int size) {
+        initTables(db);
         String where = " WHERE 1=1";
         List<Object> args = new ArrayList<>();
         if (keyword != null && !keyword.isBlank()) {
@@ -185,7 +183,7 @@ public class AuctionService {
             args.add("%" + keyword + "%");
             args.add("%" + keyword + "%");
         }
-        JdbcTemplate frida = gameDb.database(conn, "frida");
+        JdbcTemplate frida = db.database("frida");
         Long total = frida.queryForObject("SELECT COUNT(*) FROM auction_whitelist" + where, Long.class, args.toArray());
         List<Object> qArgs = new ArrayList<>(args);
         qArgs.add(size);
@@ -213,9 +211,9 @@ public class AuctionService {
         return resp;
     }
 
-    public List<WhitelistItem> whitelist(DbConnection conn) {
-        initTables(conn);
-        return gameDb.database(conn, "frida").query(
+    public List<WhitelistItem> whitelist(GameDatabases db) {
+        initTables(db);
+        return db.database("frida").query(
                 "SELECT item_id, cname, system_price, quantity, stack_size, upgrade, endurance, seal_flag " +
                         "FROM auction_whitelist ORDER BY item_id",
                 (rs, i) -> {
@@ -232,10 +230,10 @@ public class AuctionService {
                 });
     }
 
-    public void saveWhitelist(DbConnection conn, WhitelistItem item, String operator,
+    public void saveWhitelist(GameDatabases db, WhitelistItem item, String operator,
                               jakarta.servlet.http.HttpServletRequest request) {
-        initTables(conn);
-        gameDb.database(conn, "frida").update(
+        initTables(db);
+        db.database("frida").update(
                 "INSERT INTO auction_whitelist " +
                         "(item_id, cname, system_price, quantity, stack_size, upgrade, endurance, seal_flag) " +
                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?) " +
@@ -244,29 +242,29 @@ public class AuctionService {
                         "endurance = VALUES(endurance), seal_flag = VALUES(seal_flag)",
                 item.getItemId(), item.getCname(), item.getSystemPrice(), item.getQuantity(),
                 item.getStackSize(), item.getUpgrade(), item.getEndurance(), item.getSealFlag());
-        logService.operateLog(conn.sourceKey(), operator, "拍卖行白名单",
+        logService.operateLog(db.sourceKey(), operator, "拍卖行白名单",
                 "item=" + item.getItemId() + " " + item.getCname(), request);
     }
 
-    public void deleteWhitelist(DbConnection conn, int itemId, String operator,
+    public void deleteWhitelist(GameDatabases db, int itemId, String operator,
                                 jakarta.servlet.http.HttpServletRequest request) {
-        gameDb.database(conn, "frida").update("DELETE FROM auction_whitelist WHERE item_id = ?", itemId);
-        logService.operateLog(conn.sourceKey(), operator, "拍卖行白名单删除", "item=" + itemId, request);
+        db.database("frida").update("DELETE FROM auction_whitelist WHERE item_id = ?", itemId);
+        logService.operateLog(db.sourceKey(), operator, "拍卖行白名单删除", "item=" + itemId, request);
     }
 
     // ==================== 主流程 ====================
 
     /** 拍卖行状态（当月分表存在 = 拍卖行数据可用，借鉴 C# 判定法） */
-    public Map<String, Object> state(DbConnection conn, long instanceId) {
-        initTables(conn);
+    public Map<String, Object> state(GameDatabases db, long instanceId) {
+        initTables(db);
         AuctionConfigSpec cfg = config(instanceId);
-        JdbcTemplate auction = gameDb.database(conn, cfg.getAuctionDb());
+        JdbcTemplate auction = db.database(cfg.getAuctionDb());
         Map<String, Object> resp = new HashMap<>();
         try {
             resp.put("listedTotal", auction.queryForObject("SELECT COUNT(*) FROM auction_main", Long.class));
             resp.put("systemListed", auction.queryForObject(
                     "SELECT COUNT(*) FROM auction_main WHERE owner_type = 1", Long.class));
-            resp.put("pendingMail", gameDb.database(conn, "frida").queryForObject(
+            resp.put("pendingMail", db.database("frida").queryForObject(
                     "SELECT COUNT(*) FROM pending_mail WHERE status = 0", Long.class));
         } catch (Exception e) {
             resp.put("error", e.getMessage());
@@ -299,12 +297,12 @@ public class AuctionService {
             throw new IllegalArgumentException("实例不存在或未关联宿主机（拍卖行仅实例源）");
         }
         Long hostId = instance.getHostId();
-        DbConnection conn = connectionResolver.resolve(instanceId, null);
+        GameDatabases db = connectionSources.open(instanceId, null);
         AuctionConfigSpec cfg = config(instanceId);
-        initTables(conn);
+        initTables(db);
 
-        JdbcTemplate auction = gameDb.database(conn, cfg.getAuctionDb());
-        JdbcTemplate frida = gameDb.database(conn, "frida");
+        JdbcTemplate auction = db.database(cfg.getAuctionDb());
+        JdbcTemplate frida = db.database("frida");
 
         int bought;
         RunReport report;
