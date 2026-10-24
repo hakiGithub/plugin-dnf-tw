@@ -65,6 +65,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { title: '字典管理', icon: 'Collection' }
   },
   {
+    path: '/server-version',
+    name: 'ServerVersion',
+    component: () => import('@/pages/ServerVersion.vue'),
+    meta: { title: '版本管理', icon: 'Box' }
+  },
+  {
     path: '/logs',
     name: 'Logs',
     component: () => import('@/pages/Logs.vue'),

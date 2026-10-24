@@ -100,7 +100,10 @@ public class DnfTwExtension implements GameEnhancementExtension {
                         .title("字典管理").path("/pvf").icon("Collection").order(9)
                         .requireInstance(Boolean.FALSE).build(),
                 PluginMenuDeclaration.builder()
-                        .title("日志查询").path("/logs").icon("Document").order(10)
+                        .title("版本管理").path("/server-version").icon("Box").order(10)
+                        .requireInstance(Boolean.FALSE).build(),
+                PluginMenuDeclaration.builder()
+                        .title("日志查询").path("/logs").icon("Document").order(11)
                         .requireInstance(Boolean.FALSE).build()
         );
     }

@@ -12,10 +12,13 @@ public class DnfTwTaskHandlerExtension implements TaskHandlerExtension {
 
     private final Map<String, TaskHandler> handlers;
 
-    public DnfTwTaskHandlerExtension(PvfImportTaskHandler pvfImport, AuctionRunTaskHandler auctionRun) {
+    public DnfTwTaskHandlerExtension(PvfImportTaskHandler pvfImport,
+                                     AuctionRunTaskHandler auctionRun,
+                                     ServerVersionApplyTaskHandler serverVersionApply) {
         this.handlers = Map.of(
                 pvfImport.getType(), pvfImport,
-                auctionRun.getType(), auctionRun);
+                auctionRun.getType(), auctionRun,
+                serverVersionApply.getType(), serverVersionApply);
     }
 
     @Override

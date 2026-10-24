@@ -15,6 +15,16 @@ dnf-tw 插件领域术语表。游戏库表结构与业务术语（五库、UID/
 | **连接参数签名（Connection Signature）** | 一份连接全部有效参数的摘要，用于识别"是否还是同一条连接"；参数变更即视为新连接，旧连接自行废弃。 |
 | **连接源（Connection Source）** | 一次数据访问的来源选择：自动解析的实例或人工登记的连接档案。页面、任务和日志都用它指代"当前操作哪一套五库"。 |
 
+## 服务端版本
+
+| 术语 | 定义 |
+|---|---|
+| **实例版本包（Server Version Package）** | 带 `manifest.json` 的 ZIP，可包含 PVF、`df_game_r`、DP2、启动脚本和密钥；仅实例连接源可执行替换。 |
+| **版本包预检（Package Inspection）** | 在停止实例前校验清单、路径、摘要和限制，并展示实例目标路径及是否触发启动脚本检查。 |
+| **版本替换（Version Apply）** | 停止实例、覆盖包内文件、按需修复 DP2 启动脚本并重新启动的异步任务；失败不自动回滚。 |
+| **DP2 合并覆盖（DP2 Merge）** | 将包内 `dp2/**` 逐文件写到实例 `dp/**`，不清空目标目录中未出现在包内的文件。 |
+| **启动脚本修复（Startup Script Repair）** | 将 `LD_PRELOAD` 调整为 dnf-custom 所需的 jemalloc、glibc compat、DP2 preload 与 frida 顺序。 |
+
 ## 数据访问
 
 | 术语 | 定义 |

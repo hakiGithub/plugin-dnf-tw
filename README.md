@@ -10,6 +10,7 @@ GamePlatform（PF4J + Spring 子容器 + Wujie 微前端）的 DNF 台服私服 
 - **角色管理**：按 UID 查角色（名称乱码自动修正）、修改 QP、修改 PVP、任务重置
 - **邮件发放**：GM 邮件（letter + postal 双表），物品字典（gold.txt 懒导入）、强化/锻造/异界属性/金币附件
 - **日志查询**：充值日志、操作日志（插件 ExtensionClient 自记录）
+- **版本管理**：实例 ZIP 预检、PVF / `df_game_r` / DP2 / 启动脚本 / 密钥替换、异步执行与最近 200 条历史
 
 架构决策见 [docs/design/adr/](docs/design/adr/)，游戏库表结构见 [docs/glossary.md](docs/glossary.md)。
 
@@ -34,6 +35,18 @@ PLUGIN_ID=plugin-dnf-tw JAR_NAME=plugin-dnf-tw-1.0.0.jar \
 ```
 
 另需一次性在主应用创建游戏元数据 `backend/core/src/main/resources/games/dnf_tw.yml`（部署向导）。
+
+服务端版本包上传还需要在宿主配置足够大的 Multipart 限制，例如：
+
+```yaml
+spring:
+  servlet:
+    multipart:
+      max-file-size: 2GB
+      max-request-size: 2GB
+```
+
+版本包格式与默认路径见 [docs/server-version-package.md](docs/server-version-package.md)。
 
 ## 游戏库连接配置（环境变量，ADR-0001）
 

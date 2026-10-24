@@ -469,3 +469,97 @@ export const getAuctionSchedules = (instanceId: number) =>
 export const grantQuestItems = (source: ConnectionSource, characNo: number, questIndex: number) =>
   post<{ itemId: number; count: number }[]>(
     `${sourcePath(source)}/roles/${characNo}/quests/${questIndex}/grant_items`)
+
+// ---------- 服务端版本替换 ----------
+
+export interface ServerVersionConfig {
+  instanceId?: number
+  pvfPath: string
+  gameBinaryPath: string
+  dp2Directory: string
+  startupScriptPath: string
+  privateKeyPath: string
+  publicKeyPath: string
+  modeCommandTemplate?: string
+  maxEntries: number
+  maxEntryBytes: number
+  maxTotalBytes: number
+}
+
+export interface ServerVersionFile {
+  category: string
+  sourcePath: string
+  targetPath: string
+  sha256: string
+}
+
+export interface ServerVersionInspection {
+  name: string
+  version?: string
+  files: ServerVersionFile[]
+  checksStartupScript: boolean
+  modeCommandConfigured: boolean
+}
+
+export interface ServerVersionHistoryFile {
+  category: string
+  targetPath: string
+  sha256: string
+  status: string
+  message?: string
+}
+
+export interface ServerVersionHistory {
+  resourceId?: string
+  taskId: string
+  archiveName: string
+  packageName?: string
+  packageVersion?: string
+  packageSha256: string
+  operator: string
+  clientIp: string
+  startedAt: number
+  finishedAt?: number
+  status: string
+  error?: string
+  stopped?: boolean
+  restarted?: boolean
+  startupScriptRepaired?: boolean
+  files: ServerVersionHistoryFile[]
+}
+
+const serverVersionBase = (instanceId: number) =>
+  `/instances/${instanceId}/server-version`
+
+export const getServerVersionConfig = (instanceId: number) =>
+  get<ServerVersionConfig>(`${serverVersionBase(instanceId)}/config`)
+export const saveServerVersionConfig = (instanceId: number, spec: ServerVersionConfig) =>
+  put<ServerVersionConfig>(`${serverVersionBase(instanceId)}/config`, { ...spec, instanceId })
+export const getServerVersionHistory = (instanceId: number) =>
+  get<ServerVersionHistory[]>(`${serverVersionBase(instanceId)}/history`)
+
+export const inspectServerVersionPackage = (instanceId: number, file: File) => {
+  const form = new FormData()
+  form.append('file', file)
+  return fetch(`${API_BASE}${serverVersionBase(instanceId)}/inspect`, {
+    method: 'POST',
+    body: form,
+    headers: multipartHeaders()
+  }).then(parseResult<ServerVersionInspection>)
+}
+
+export const applyServerVersionPackage = (instanceId: number, file: File) => {
+  const form = new FormData()
+  form.append('file', file)
+  return fetch(`${API_BASE}${serverVersionBase(instanceId)}/apply`, {
+    method: 'POST',
+    body: form,
+    headers: multipartHeaders()
+  }).then(parseResult<{ taskId: string }>)
+}
+
+function multipartHeaders(): Record<string, string> {
+  const headers = authHeaders()
+  delete headers['Content-Type']
+  return headers
+}
