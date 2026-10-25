@@ -47,18 +47,15 @@ public class ServerVersionController {
     public Result<Map<String, Object>> inspect(@PathVariable Long instanceId,
                                                 @RequestParam("file") MultipartFile file) throws IOException {
         requireZip(file);
-        ServerVersionConfigSpec config = serverVersionService.config(instanceId);
         File temp = saveTemp(file);
         try {
             ServerVersionService.Inspection inspection = serverVersionService.inspect(
-                    instanceId, temp.toPath(), file.getOriginalFilename(),
-                    config.getModeCommandTemplate());
+                    instanceId, temp.toPath(), file.getOriginalFilename());
             try (ServerVersionPackage pkg = inspection.pkg()) {
                 Map<String, Object> result = new HashMap<>();
                 result.put("name", pkg.manifest().name());
                 result.put("version", pkg.manifest().version());
                 result.put("checksStartupScript", inspection.plan().checksStartupScript());
-                result.put("modeCommandConfigured", inspection.modeCommandConfigured());
                 result.put("files", pkg.files().stream().map(f -> Map.of(
                         "category", f.category().name(),
                         "sourcePath", f.sourcePath(),
@@ -79,7 +76,7 @@ public class ServerVersionController {
         File temp = saveTemp(file);
         try {
             try (ServerVersionPackage ignored = serverVersionService.inspect(
-                    instanceId, temp.toPath(), file.getOriginalFilename())) {
+                    instanceId, temp.toPath(), file.getOriginalFilename()).pkg()) {
                 // Validate before the worker receives the temporary archive.
             }
             Map<String, Object> payload = new HashMap<>();

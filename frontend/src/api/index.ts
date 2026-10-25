@@ -480,7 +480,6 @@ export interface ServerVersionConfig {
   startupScriptPath: string
   privateKeyPath: string
   publicKeyPath: string
-  modeCommandTemplate?: string
   maxEntries: number
   maxEntryBytes: number
   maxTotalBytes: number
@@ -498,7 +497,6 @@ export interface ServerVersionInspection {
   version?: string
   files: ServerVersionFile[]
   checksStartupScript: boolean
-  modeCommandConfigured: boolean
 }
 
 export interface ServerVersionHistoryFile {

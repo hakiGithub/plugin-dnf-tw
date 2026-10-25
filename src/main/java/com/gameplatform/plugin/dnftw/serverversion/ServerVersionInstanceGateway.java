@@ -1,6 +1,13 @@
 package com.gameplatform.plugin.dnftw.serverversion;
 
+import java.util.List;
+
 public interface ServerVersionInstanceGateway {
+
+    StartupScriptFix prepareStartupScript(long instanceId,
+                                          List<ServerVersionPackage.File> files);
+
+    void ensureDirectories(long instanceId, List<ServerVersionPackage.File> files);
 
     void ensureStopped(long instanceId);
 
@@ -9,5 +16,12 @@ public interface ServerVersionInstanceGateway {
 
     void start(long instanceId);
 
-    boolean ensureStartupScript(long instanceId);
+    boolean applyStartupScriptFix(StartupScriptFix fix);
+
+    record StartupScriptFix(
+            long instanceId,
+            boolean required,
+            String path,
+            String repairedContent) {
+    }
 }

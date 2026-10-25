@@ -3,7 +3,9 @@ package com.gameplatform.plugin.dnftw.serverversion;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
 
+@Component
 public class ServerVersionExecutionPlanner {
 
     private static final Set<ServerVersionCategory> RUNTIME_CATEGORIES = Set.of(

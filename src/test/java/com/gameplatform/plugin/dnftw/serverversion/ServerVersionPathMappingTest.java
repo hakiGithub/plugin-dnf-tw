@@ -36,7 +36,7 @@ class ServerVersionPathMappingTest {
                         "hash", tempFile(), 0755)));
         ServerVersionPaths paths = new ServerVersionPaths(
                 "Script.pvf", "df_game_r", "custom-dp/", "run/start_game.sh",
-                "privatekey.pem", "publickey.pem", null);
+                "privatekey.pem", "publickey.pem");
 
         ServerVersionPackage mapped = ServerVersionPathMapper.map(pkg, paths);
 

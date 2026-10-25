@@ -11,30 +11,22 @@ import java.nio.file.Path;
 public class ServerVersionService {
 
     private final ServerVersionConfigService configService;
-    private final ServerVersionPackageReader packageReader;
     private final ServerVersionExecutionPlanner planner;
     private final ServerVersionCoordinator coordinator;
     private final ServerVersionHistoryService historyService;
 
-    public ServerVersionPackage inspect(long instanceId, Path archive, String archiveName) throws IOException {
-        ServerVersionConfigSpec config = configService.get(instanceId);
-        return ServerVersionPathMapper.map(
-                readerFor(config).read(archive, archiveName), config.toPaths());
-    }
-
-    public Inspection inspect(long instanceId, Path archive, String archiveName,
-                              String modeCommandTemplate) throws IOException {
+    public Inspection inspect(long instanceId, Path archive, String archiveName) throws IOException {
         ServerVersionConfigSpec config = configService.get(instanceId);
         ServerVersionPackage pkg = ServerVersionPathMapper.map(
                 readerFor(config).read(archive, archiveName), config.toPaths());
-        return new Inspection(pkg, planner.plan(pkg), modeCommandTemplate != null
-                && !modeCommandTemplate.isBlank());
+        ServerVersionExecutionPlan plan = planner.plan(pkg);
+        return new Inspection(pkg, plan);
     }
 
     public ServerVersionExecutionPlan execute(long instanceId, Path archive, String archiveName,
                                               String taskId, String operator, String clientIp,
                                               ServerVersionExecutionObserver progress) throws IOException {
-        try (ServerVersionPackage pkg = inspect(instanceId, archive, archiveName)) {
+        try (ServerVersionPackage pkg = inspect(instanceId, archive, archiveName).pkg()) {
             ServerVersionHistorySpec history = historyService.start(
                     instanceId, taskId, archiveName, Sha256.hex(archive), operator, clientIp);
             history.setPackageName(pkg.manifest().name());
@@ -154,7 +146,6 @@ public class ServerVersionService {
     }
 
     public record Inspection(ServerVersionPackage pkg,
-                             ServerVersionExecutionPlan plan,
-                             boolean modeCommandConfigured) {
+                             ServerVersionExecutionPlan plan) {
     }
 }

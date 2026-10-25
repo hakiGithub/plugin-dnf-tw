@@ -1,7 +1,9 @@
 package com.gameplatform.plugin.dnftw.serverversion;
 
 import java.util.Comparator;
+import org.springframework.stereotype.Component;
 
+@Component
 public class ServerVersionCoordinator {
 
     private final ServerVersionInstanceGateway gateway;
@@ -30,6 +32,10 @@ public class ServerVersionCoordinator {
                                               ServerVersionExecutionObserver observer)
             throws Exception {
         ServerVersionExecutionPlan plan = planner.plan(pkg);
+        ServerVersionInstanceGateway.StartupScriptFix scriptFix = plan.checksStartupScript()
+                ? gateway.prepareStartupScript(instanceId, pkg.files())
+                : null;
+        gateway.ensureDirectories(instanceId, pkg.files());
         gateway.ensureStopped(instanceId);
         observer.instanceStopped();
         var startupScripts = pkg.files().stream()
@@ -39,7 +45,7 @@ public class ServerVersionCoordinator {
             write(instanceId, file, observer);
         }
         if (plan.checksStartupScript()) {
-            observer.startupScriptChecked(gateway.ensureStartupScript(instanceId));
+            observer.startupScriptChecked(gateway.applyStartupScriptFix(scriptFix));
         }
         pkg.files().stream()
                 .filter(file -> file.category() != ServerVersionCategory.STARTUP_SCRIPT)

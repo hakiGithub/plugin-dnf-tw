@@ -39,9 +39,6 @@
               将检查启动脚本
             </el-tag>
             <el-tag v-else size="small">不修改启动脚本</el-tag>
-            <el-tag v-if="!inspection.modeCommandConfigured" type="warning" size="small">
-              未配置权限命令
-            </el-tag>
           </div>
           <el-table :data="inspection.files" size="small" table-layout="fixed">
             <el-table-column prop="category" label="类别" width="130" />
@@ -103,13 +100,6 @@
         <el-form-item label="启动脚本"><el-input v-model="configForm.startupScriptPath" /></el-form-item>
         <el-form-item label="私钥"><el-input v-model="configForm.privateKeyPath" /></el-form-item>
         <el-form-item label="公钥"><el-input v-model="configForm.publicKeyPath" /></el-form-item>
-        <el-form-item label="权限命令模板">
-          <el-input
-            v-model="configForm.modeCommandTemplate"
-            placeholder="例如 chmod {mode} {path}"
-          />
-          <div class="tip">可用占位符：{mode}、{path}。留空则不尝试修改权限。</div>
-        </el-form-item>
         <el-form-item label="ZIP 条目上限">
           <el-input-number v-model="configForm.maxEntries" :min="1" :max="100000" />
         </el-form-item>
@@ -168,7 +158,6 @@ const configForm = reactive<ServerVersionConfig>({
   startupScriptPath: 'run/start_game.sh',
   privateKeyPath: 'privatekey.pem',
   publicKeyPath: 'publickey.pem',
-  modeCommandTemplate: 'chmod {mode} {path}',
   maxEntries: 5000,
   maxEntryBytes: 512 * 1024 * 1024,
   maxTotalBytes: 2 * 1024 * 1024 * 1024

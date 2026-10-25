@@ -10,8 +10,11 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 @Service
@@ -34,29 +37,40 @@ public class ServerVersionPlatformGateway implements ServerVersionInstanceGatewa
         if (!stopped) {
             throw new IllegalStateException("实例停止失败: " + instanceId);
         }
-        InstanceVO afterStop = instanceQueryService.getInstanceStatus(instanceId);
+        InstanceVO afterStop = instanceQueryService.getInstanceById(instanceId);
         if (!isStopped(afterStop)) {
             throw new IllegalStateException("无法确认实例已停止: " + instanceId);
         }
     }
 
     @Override
+    public void ensureDirectories(long instanceId, List<ServerVersionPackage.File> files) {
+        files.stream()
+                .map(ServerVersionPackage.File::targetPath)
+                .map(ServerVersionPlatformGateway::parentDirectory)
+                .filter(Objects::nonNull)
+                .distinct()
+                .forEach(directory -> {
+                    if (!instanceFileService.exists(instanceId, directory)) {
+                        instanceFileService.createDirectory(instanceId, directory);
+                    }
+                });
+    }
+
+    @Override
     public void write(long instanceId, ServerVersionPackage.File file,
                       ServerVersionExecutionObserver observer) {
-        if (file.category() == ServerVersionCategory.DP2) {
-            ensureDirectory(instanceId, file.targetPath());
-        }
         instanceFileService.uploadLocalFile(
                 instanceId, file.targetPath(), file.content().toString(),
+                file.mode(),
                 cancellationAware(observer));
-        applyModeIfConfigured(instanceId, file.targetPath(), file.mode());
         String actual = instanceFileService.computeDigest(
                 instanceId, file.targetPath(), "SHA-256");
         if (!file.sha256().equalsIgnoreCase(actual)) {
             throw new IllegalStateException("写入后 SHA-256 校验失败: " + file.targetPath());
         }
         log.info("[server-version] instance={} wrote {} ({} bytes, mode {})",
-                instanceId, file.targetPath(), fileSize(file.content()),
+                instanceId, file.targetPath(), contentSize(file),
                 Integer.toOctalString(file.mode()));
     }
 
@@ -75,16 +89,36 @@ public class ServerVersionPlatformGateway implements ServerVersionInstanceGatewa
     }
 
     @Override
-    public boolean ensureStartupScript(long instanceId) {
+    public StartupScriptFix prepareStartupScript(long instanceId,
+                                                 List<ServerVersionPackage.File> files) {
         String path = paths(instanceId).startupScript();
-        String current = instanceFileService.readTextFile(instanceId, path);
-        if (ServerVersionStartupScript.isCorrect(current)) {
+        String candidate = files.stream()
+                .filter(file -> file.category() == ServerVersionCategory.STARTUP_SCRIPT)
+                .findFirst()
+                .map(file -> readText(file.content()))
+                .orElseGet(() -> instanceFileService.readTextFile(instanceId, path));
+        if (ServerVersionStartupScript.isCorrect(candidate)) {
+            return new StartupScriptFix(instanceId, false, path, null);
+        }
+        String repaired = ServerVersionStartupScript.repair(candidate);
+        return new StartupScriptFix(instanceId, true, path, repaired);
+    }
+
+    @Override
+    public boolean applyStartupScriptFix(StartupScriptFix fix) {
+        if (!fix.required()) {
             return false;
         }
-        String repaired = ServerVersionStartupScript.repair(current);
-        instanceFileService.writeTextFile(instanceId, path, repaired);
-        applyModeIfConfigured(instanceId, path, 0755);
-        String expected = Sha256.hex(repaired.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        long instanceId = fix.instanceId();
+        String path = fix.path();
+        String repaired = fix.repairedContent();
+        Path content = tempStartupScript(repaired);
+        try {
+            instanceFileService.uploadLocalFile(instanceId, path, content.toString(), 0755, null);
+        } finally {
+            deleteTempStartupScript(content);
+        }
+        String expected = Sha256.hex(repaired.getBytes(StandardCharsets.UTF_8));
         String actual = instanceFileService.computeDigest(instanceId, path, "SHA-256");
         if (!expected.equalsIgnoreCase(actual)) {
             throw new IllegalStateException("启动脚本修复后 SHA-256 校验失败: " + path);
@@ -94,7 +128,7 @@ public class ServerVersionPlatformGateway implements ServerVersionInstanceGatewa
     }
 
     private InstanceVO requireInstance(long instanceId) {
-        InstanceVO instance = instanceQueryService.getInstanceStatus(instanceId);
+        InstanceVO instance = instanceQueryService.getInstanceById(instanceId);
         if (instance == null) {
             throw new IllegalStateException("实例不存在: " + instanceId);
         }
@@ -105,37 +139,46 @@ public class ServerVersionPlatformGateway implements ServerVersionInstanceGatewa
         return instance.getRunStatus() != null && instance.getRunStatus() == STATUS_STOPPED;
     }
 
-    private void ensureDirectory(long instanceId, String targetPath) {
+    private static String parentDirectory(String targetPath) {
         int slash = targetPath.lastIndexOf('/');
-        if (slash > 0) {
-            String directory = targetPath.substring(0, slash);
-            if (!instanceFileService.exists(instanceId, directory)) {
-                instanceFileService.createDirectory(instanceId, directory);
-            }
-        }
-    }
-
-    private void applyModeIfConfigured(long instanceId, String targetPath, int mode) {
-        String command = paths(instanceId).modeCommand(targetPath, Integer.toOctalString(mode));
-        if (command == null || command.isBlank()) {
-            log.warn("[server-version] no mode command configured for {}", targetPath);
-            return;
-        }
-        String result = instanceQueryService.executeCommand(instanceId, command);
-        if (result != null && result.contains("错误:")) {
-            throw new IllegalStateException("设置文件权限失败: " + targetPath + " " + result);
-        }
+        return slash > 0 ? targetPath.substring(0, slash) : null;
     }
 
     private ServerVersionPaths paths(long instanceId) {
         return configService.get(instanceId).toPaths();
     }
 
-    private static long fileSize(Path path) {
+    private static long contentSize(ServerVersionPackage.File file) {
         try {
-            return Files.size(path);
+            return Files.size(file.content());
         } catch (IOException e) {
-            throw new UncheckedIOException("读取版本文件大小失败: " + path, e);
+            throw new UncheckedIOException("读取版本文件大小失败: " + file.content(), e);
+        }
+    }
+
+    private static String readText(Path path) {
+        try {
+            return Files.readString(path, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException("读取版本文件失败: " + path, e);
+        }
+    }
+
+    private static Path tempStartupScript(String content) {
+        try {
+            Path path = Files.createTempFile("server-version-startup-", ".sh");
+            Files.writeString(path, content, StandardCharsets.UTF_8);
+            return path;
+        } catch (IOException e) {
+            throw new UncheckedIOException("创建启动脚本临时文件失败", e);
+        }
+    }
+
+    private static void deleteTempStartupScript(Path path) {
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException e) {
+            log.warn("[server-version] failed to delete temporary startup script {}", path, e);
         }
     }
 

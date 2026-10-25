@@ -30,7 +30,7 @@ class ServerVersionCoordinatorTest {
         assertThatThrownBy(() -> coordinator.execute(7L, pkg))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("停止");
-        assertThat(gateway.events).containsExactly("stop:7");
+        assertThat(gateway.events).containsExactly("directories:7", "stop:7");
     }
 
     @Test
@@ -53,10 +53,36 @@ class ServerVersionCoordinatorTest {
         coordinator.execute(7L, pkg);
 
         assertThat(gateway.events).containsExactly(
+                "script-prepare:7",
+                "directories:7",
                 "stop:7",
                 "write:run/start_game.sh",
                 "script-check:7",
                 "write:Script.pvf",
+                "start:7");
+    }
+
+    @Test
+    void dp2PackagePreparesStartupScriptBeforeStoppingContainer() throws Exception {
+        RecordingGateway gateway = new RecordingGateway();
+        gateway.events.clear();
+        ServerVersionCoordinator coordinator = new ServerVersionCoordinator(
+                gateway, new ServerVersionExecutionPlanner());
+        ServerVersionPackage pkg = new ServerVersionPackage(
+                "test.zip",
+                new ServerVersionManifest(1, "test", "1", List.of()),
+                List.of(new ServerVersionPackage.File(
+                        ServerVersionCategory.DP2, "dp/e2e-marker.so",
+                        "dp/e2e-marker.so", "hash", tempFile("x"), 0755)));
+
+        coordinator.execute(7L, pkg);
+
+        assertThat(gateway.events).containsExactly(
+                "script-prepare:7",
+                "directories:7",
+                "stop:7",
+                "script-check:7",
+                "write:dp/e2e-marker.so",
                 "start:7");
     }
 
@@ -82,7 +108,8 @@ class ServerVersionCoordinatorTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("写入");
 
-        assertThat(gateway.events).containsExactly("stop:7", "write:Script.pvf");
+        assertThat(gateway.events).containsExactly(
+                "directories:7", "stop:7", "write:Script.pvf");
     }
 
     @Test
@@ -119,7 +146,8 @@ class ServerVersionCoordinatorTest {
                 }))
                 .isInstanceOf(CancellationException.class);
 
-        assertThat(gateway.events).containsExactly("stop:7", "write:Script.pvf");
+        assertThat(gateway.events).containsExactly(
+                "directories:7", "stop:7", "write:Script.pvf");
     }
 
     private static Path tempFile(String content) throws Exception {
@@ -133,6 +161,18 @@ class ServerVersionCoordinatorTest {
         private final List<String> events = new ArrayList<>();
         private boolean stopSucceeds = true;
         private String failWrite;
+
+        @Override
+        public StartupScriptFix prepareStartupScript(
+                long instanceId, List<ServerVersionPackage.File> files) {
+            events.add("script-prepare:" + instanceId);
+            return new StartupScriptFix(instanceId, false, "run/start_game.sh", null);
+        }
+
+        @Override
+        public void ensureDirectories(long instanceId, List<ServerVersionPackage.File> files) {
+            events.add("directories:" + instanceId);
+        }
 
         @Override
         public void ensureStopped(long instanceId) {
@@ -157,8 +197,8 @@ class ServerVersionCoordinatorTest {
         }
 
         @Override
-        public boolean ensureStartupScript(long instanceId) {
-            events.add("script-check:" + instanceId);
+        public boolean applyStartupScriptFix(StartupScriptFix fix) {
+            events.add("script-check:" + fix.instanceId());
             return false;
         }
     }

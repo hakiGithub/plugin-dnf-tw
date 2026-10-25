@@ -11,7 +11,6 @@ public class ServerVersionConfigSpec {
     private String startupScriptPath = ServerVersionPaths.defaults().startupScript();
     private String privateKeyPath = ServerVersionPaths.defaults().privateKey();
     private String publicKeyPath = ServerVersionPaths.defaults().publicKey();
-    private String modeCommandTemplate = "chmod {mode} {path}";
     private Integer maxEntries = 5000;
     private Long maxEntryBytes = 512L * 1024 * 1024;
     private Long maxTotalBytes = 2L * 1024 * 1024 * 1024;
@@ -19,6 +18,6 @@ public class ServerVersionConfigSpec {
     public ServerVersionPaths toPaths() {
         return new ServerVersionPaths(
                 pvfPath, gameBinaryPath, dp2Directory, startupScriptPath,
-                privateKeyPath, publicKeyPath, modeCommandTemplate);
+                privateKeyPath, publicKeyPath);
     }
 }
