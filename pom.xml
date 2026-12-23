@@ -12,7 +12,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.gameplatform.plugin</groupId>
+    <groupId>io.github.hakigithub</groupId>
     <artifactId>plugin-dnf-tw</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <packaging>jar</packaging>
@@ -30,7 +30,7 @@
         <plugin.provider>GamePlatform</plugin.provider>
         <plugin.description>DNF 台服私服 GM 管理插件</plugin.description>
 
-        <gameplatform.version>1.0.0-SNAPSHOT</gameplatform.version>
+        <gameplatform.version>1.0.0</gameplatform.version>
         <spring-boot.version>3.2.5</spring-boot.version>
         <pf4j.version>3.10.0</pf4j.version>
     </properties>
@@ -50,14 +50,14 @@
     <dependencies>
         <!-- 宿主 SDK（运行期由主应用提供） -->
         <dependency>
-            <groupId>com.gameplatform</groupId>
-            <artifactId>game-platform-plugin</artifactId>
+            <groupId>io.github.hakigithub</groupId>
+            <artifactId>gpm-plugin</artifactId>
             <version>${gameplatform.version}</version>
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <groupId>com.gameplatform</groupId>
-            <artifactId>game-platform-api</artifactId>
+            <groupId>io.github.hakigithub</groupId>
+            <artifactId>gpm-api</artifactId>
             <version>${gameplatform.version}</version>
             <scope>provided</scope>
         </dependency>

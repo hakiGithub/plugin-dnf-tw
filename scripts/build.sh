@@ -4,7 +4,7 @@
 #   bash scripts/build.sh              # 仅打包
 #   bash scripts/build.sh --deploy     # 打包后热部署到平台仓库（调用平台 deploy-plugin.sh）
 # 环境变量：
-#   PLATFORM_REPO  平台仓库路径（默认 D:/program/ai/game_platform_manger，--deploy 时使用）
+#   PLATFORM_REPO  平台仓库路径（默认 D:/program/ai/gpm-workspace/game_platform_manger，--deploy 时使用）
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,7 +25,7 @@ fi
 echo "==> [3/3] 完成：$(cd target && pwd -W 2>/dev/null || pwd)/$(basename "$JAR")"
 
 if [ "${1:-}" = "--deploy" ]; then
-  PLATFORM_REPO="${PLATFORM_REPO:-D:/program/ai/game_platform_manger}"
+  PLATFORM_REPO="${PLATFORM_REPO:-D:/program/ai/gpm-workspace/game_platform_manger}"
   echo "==> 热部署到平台：$PLATFORM_REPO"
   PLUGIN_ID=plugin-dnf-tw \
   JAR_NAME="$(basename "$JAR")" \

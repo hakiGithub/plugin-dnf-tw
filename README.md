@@ -24,7 +24,7 @@ cd frontend && npm install && npm run build
 mvn clean package -DskipTests
 ```
 
-依赖宿主 SDK `game-platform-plugin` / `game-platform-api` 1.0.0（provided），需先在平台仓库 `mvn install`。
+依赖宿主 SDK `io.github.hakigithub:gpm-plugin` / `io.github.hakigithub:gpm-api` 1.0.0（provided），需先在平台仓库安装 SDK。
 
 ## 部署（独立仓库热部署）
 

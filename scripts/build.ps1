@@ -3,10 +3,10 @@
 #   powershell -File scripts\build.ps1              # 仅打包
 #   powershell -File scripts\build.ps1 -Deploy      # 打包后热部署到平台仓库（经 Git Bash 调用 deploy-plugin.sh）
 # 参数/环境变量：
-#   -PlatformRepo  平台仓库路径（默认 D:\program\ai\game_platform_manger，-Deploy 时使用）
+#   -PlatformRepo  平台仓库路径（默认 D:\program\ai\gpm-workspace\game_platform_manger，-Deploy 时使用）
 param(
     [switch]$Deploy,
-    [string]$PlatformRepo = "D:\program\ai\game_platform_manger"
+    [string]$PlatformRepo = "D:\program\ai\gpm-workspace\game_platform_manger"
 )
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
