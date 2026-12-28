@@ -67,11 +67,7 @@ MySQL JDBC 驱动（`mysql-connector-j`）由本插件通过 Maven Shade 打包�
 ### 环境要求
 
 - JDK 17+、Maven 3.8+、Node.js 18+
-- 本地 Maven 仓库已安装平台 SDK（`gpm-api` / `gpm-plugin` `1.0.0`）：
-
-  ```powershell
-  mvn -f ..\game_platform_manger\backend\sdk\pom.xml install -DskipTests
-  ```
+- 平台 SDK（`io.github.hakigithub:gpm-plugin` / `gpm-api` `1.0.0`）已发布到 Maven Central，构建时会自动下载，无需本地预装。
 
 ### 使用构建脚本（推荐）
 
